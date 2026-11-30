@@ -28,21 +28,23 @@ static void test_counts(void)
 
 static void test_steps(void)
 {
-    /* 1024*256/(7.75*fps), rounded */
-    long pal = (1024L * 256 * 100 * 2 + 775L * 50) / (775L * 50 * 2);   /* rounded */
-    long ntsc = (1024L * 256 * 100) / (775L * 60);
+    /* 1024*256/(15.5*fps), rounded (a full turn is two 7.75 s visible repeats) */
+    long pal = (1024L * 256 * 100 * 2 + 1550L * 50) / (1550L * 50 * 2);   /* rounded */
+    long ntsc = (1024L * 256 * 100) / (1550L * 60);
     CHECK(STEP_PAL == pal || STEP_PAL == pal + 1 || STEP_PAL == pal - 1, "PAL step %d vs %ld", STEP_PAL, pal);
     CHECK(STEP_NTSC >= ntsc - 1 && STEP_NTSC <= ntsc + 1, "NTSC step %d vs %ld", STEP_NTSC, ntsc);
-    /* one turn at 50 Hz: 1024*256/676 = 387.8 frames = 7.76 s */
-    CHECK((1024L * 256 / STEP_PAL) >= 385 && (1024L * 256 / STEP_PAL) <= 390, "PAL turn length");
-    CHECK((1024L * 256 / STEP_NTSC) >= 463 && (1024L * 256 / STEP_NTSC) <= 467, "NTSC turn length");
+    /* one turn at 50 Hz: 1024*256/338 = 775.5 frames = 15.5 s */
+    CHECK((1024L * 256 / STEP_PAL) >= 770 && (1024L * 256 / STEP_PAL) <= 780, "PAL turn length");
+    CHECK((1024L * 256 / STEP_NTSC) >= 926 && (1024L * 256 / STEP_NTSC) <= 934, "NTSC turn length");
 }
 
 static void test_surface(void)
 {
-    CHECK(surface_z(800, 800, K_MIL) == 400, "corner z = %ld (want 400 = 50 world units in Q3)", surface_z(800, 800, K_MIL));
-    CHECK(surface_z(-800, 800, K_MIL) == -400, "opposite corner");
-    CHECK(surface_z(0, 800, K_MIL) == 0 && surface_z(800, 0, K_MIL) == 0, "axes are flat");
+    CHECK(surface_z(800, 0, K_MIL) == 480, "edge midpoint z = %ld (want 480 = +60 world units in Q3)", surface_z(800, 0, K_MIL));
+    CHECK(surface_z(-800, 0, K_MIL) == 480, "opposite peak");
+    CHECK(surface_z(0, 800, K_MIL) == -480 && surface_z(0, -800, K_MIL) == -480, "dips on the other pair of edges");
+    CHECK(surface_z(800, 800, K_MIL) == 0 && surface_z(-800, 800, K_MIL) == 0 && surface_z(300, -300, K_MIL) == 0, "diagonals are the zero contour");
+    CHECK(surface_z(0, 0, K_MIL) == 0, "centre");
 }
 
 static void test_projection(void)
@@ -52,10 +54,16 @@ static void test_projection(void)
     mesh_setup(&m, n, 0, D_DEFAULT, K_MIL, 320, 232);
     mesh_project(&m, 0);
     CHECK(m.ok[c] && m.sx[c] == 160 && m.sy[c] == 116, "centre vertex at (%d,%d)", m.sx[c], m.sy[c]);
-    for (j = 1; j <= n; j++) {                       /* y grows upwards on screen */
-        int v = j * (n + 1) + n / 2, u = (j - 1) * (n + 1) + n / 2;
-        CHECK(m.sy[v] < m.sy[u], "sy not decreasing at j=%d", j);
+    {   /* height is screen-vertical: the x peak is above the centre, the y dip below it (tilt 0, yaw 0) */
+        int peak = (n / 2) * (n + 1) + n, dip = n * (n + 1) + n / 2;
+        CHECK(m.sy[peak] < m.sy[c], "peak at sy %d not above centre %d", m.sy[peak], m.sy[c]);
+        CHECK(m.sy[dip] > m.sy[c], "dip at sy %d not below centre %d", m.sy[dip], m.sy[c]);
     }
+    /* looking down (tilt > 0): the far edge of the sheet (y = +H) rises on screen relative to the near edge */
+    mesh_setup(&m, n, TILT_DEFAULT, D_DEFAULT, 0 + 1, 320, 232);
+    mesh_project(&m, 0);
+    CHECK(m.sy[n * (n + 1) + n / 2] < m.sy[n / 2], "far edge not higher on screen than near edge");
+    mesh_setup(&m, n, 0, D_DEFAULT, K_MIL, 320, 232);
     /* with tilt 57 the whole mesh fits the drawing area for every yaw */
     mesh_setup(&m, n, TILT_DEFAULT, D_DEFAULT, K_MIL, 320, 232);
     {   /* the tallest view over a full turn is SIZE_PCT% of the height (+-3%) */

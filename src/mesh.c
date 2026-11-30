@@ -14,10 +14,11 @@ static inline short div_q(long n, short d)
 #endif
 }
 
-/* z = K*x*y; x8, y8 and the result are Q3 world units: z8 = x8*y8*K/8. */
+/* z = A*(x*x - y*y); x8, y8 and the result are Q3 world units: z8 = (x8*x8 - y8*y8)*A/8. Peaks at the
+ * middles of the left/right edges, dips at the middles of the top/bottom edges, zero on the diagonals. */
 long surface_z(long x8, long y8, int kmil)
 {
-    return (x8 * y8 * kmil) / 8000L;
+    return ((x8 * x8 - y8 * y8) * kmil) / 8000L;
 }
 
 void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h)
@@ -65,8 +66,8 @@ void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h)
 
 void mesh_project(Mesh *m, int yaw)
 {
-    long Ax[MAXGRID + 1], Ay[MAXGRID + 1], Az[MAXGRID + 1], By[MAXGRID + 1], Bz[MAXGRID + 1];
-    short cyw = icos(yaw), syw = isin(yaw), cxt = icos(m->tilt), sxt = isin(m->tilt);
+    long Ax[MAXGRID + 1], Ay[MAXGRID + 1], Az[MAXGRID + 1], Bx[MAXGRID + 1], By[MAXGRID + 1], Bz[MAXGRID + 1];
+    short cyw = icos(yaw), syw = isin(yaw), cxt = icos(m->tilt), sxt = (short)-isin(m->tilt);
     short M00 = cyw, M02 = syw;
     short M10 = (short)(((long)sxt * syw) >> 10), M11 = cxt, M12 = (short)(-(((long)sxt * cyw) >> 10));
     short M20 = (short)(-(((long)cxt * syw) >> 10)), M21 = sxt, M22 = (short)(((long)cxt * cyw) >> 10);
@@ -79,17 +80,19 @@ void mesh_project(Mesh *m, int yaw)
         Ay[i] = (long)M10 * m->xs[i];
         Az[i] = (long)M20 * m->xs[i];
     }
+    /* world axes: x = grid x, vertical (screen up) = surface height z, depth = grid y (a turntable spin) */
     for (j = 0; j <= n; j++) {
-        By[j] = (long)M11 * m->ys[j];
-        Bz[j] = (long)M21 * m->ys[j];
+        Bx[j] = (long)M02 * m->ys[j];
+        By[j] = (long)M12 * m->ys[j];
+        Bz[j] = (long)M22 * m->ys[j];
     }
     for (j = 0; j <= n; j++)
         for (i = 0; i <= n; i++) {
             int v = j * w1 + i;
             short z = m->zz[v];
-            short X = (short)((Ax[i] + (long)z * M02) >> 10);
-            short Y = (short)((Ay[i] + By[j] + (long)z * M12) >> 10);
-            short Z = (short)((Az[i] + Bz[j] + (long)z * M22) >> 10);
+            short X = (short)((Ax[i] + Bx[j]) >> 10);
+            short Y = (short)((Ay[i] + By[j] + (long)z * M11) >> 10);
+            short Z = (short)((Az[i] + Bz[j] + (long)z * M21) >> 10);
             long den = Z + d8;
             if (den < 400) {
                 m->ok[v] = 0;

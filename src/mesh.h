@@ -5,15 +5,16 @@
 
 /* ---- tunables (see docs/SPEC.md; "verify" = tune against the original demo) ---- */
 #define H_WORLD       100    /* surface half-width in world units */                         /* verify */
-#define K_MIL         5      /* K * 1000: K = 0.005. The reference frames look more curved (try 8..12) */ /* verify */
+#define K_MIL         6      /* A * 1000: z = A*(x*x - y*y), A = 0.006, edge-midpoint height +-A*H*H = +-60. Tune 4..8 */ /* verify */
 #define GRID_N        18     /* quads per side; spec says 16..20 plausible, captures look denser */ /* verify */
 #define MAXGRID       40
-#define TILT_DEFAULT  57     /* pitch, 1024 units per circle (57 = about 20 degrees) */          /* verify */
+#define TILT_DEFAULT  85     /* pitch, 1024 units per circle (85 = about 30 degrees; frame analysis says 57..85) */ /* verify */
 #define D_DEFAULT     350    /* camera distance in world units */                              /* verify */
 #define SIZE_PCT      60     /* mesh fills about this % of the drawing height */                /* verify */
-#define TURN_SECONDS_X100 775  /* one turn in 7.75 s */                                        /* verify */
-#define STEP_PAL      676    /* 1024*256/(7.75*50), Q8 angle units per vertical blank */
-#define STEP_NTSC     564    /* 1024*256/(7.75*60) */
+#define TURN_SECONDS_X100 1550 /* one full 360 degree turn in 15.5 s: the saddle looks the same after 180 degrees,
+                                  so the 7.75 s "visible turn" of the original is a half turn */ /* verify */
+#define STEP_PAL      338    /* 1024*256/(15.5*50), Q8 angle units per vertical blank (676 if 7.75 s is a full turn) */
+#define STEP_NTSC     282    /* 1024*256/(15.5*60) (564 if 7.75 s is a full turn) */
 
 typedef unsigned char  u8;
 typedef short          s16;
@@ -33,7 +34,7 @@ typedef struct {
 
 extern const short sintab[1024];             /* sin, scale 1024 (tools/mksin.py) */
 
-/* The surface. One function so other surfaces from the reference frames can be added. Q3 in, Q3 out. */
+/* The surface z = A*(x*x - y*y), z is the height (the vertical axis on screen). Q3 in, Q3 out; kmil = A*1000. */
 long surface_z(long x8, long y8, int kmil);
 
 void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h);   /* w,h = drawing area */

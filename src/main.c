@@ -1,4 +1,4 @@
-/* Saddle 1.0: a rotating hyperbolic paraboloid (z = K*x*y) as a green wireframe, after a classic
+/* Saddle 1.0: a rotating hyperbolic paraboloid (z = A*(x*x - y*y)) as a green wireframe, after a classic
  * AT&T UNIX PC demo. AmigaOS 1.3+ (V33), 68000, no FPU. (c) 2026 Desert Palms Software. Freeware.
  *   saddle           window on a custom 1-bitplane screen
  *   saddle REPORT    print the constants (vertices, edges, steps)
@@ -190,7 +190,7 @@ static int open_display(void)
     nw.DetailPen = 0; nw.BlockPen = 1;
     nw.IDCMPFlags = CLOSEWINDOW | RAWKEY | MOUSEBUTTONS;
     nw.Flags = WINDOWCLOSE | WINDOWDRAG | ACTIVATE | SMART_REFRESH | NOCAREREFRESH;
-    nw.Title = (UBYTE *)"Hyperbolic Paraboloid  z = Kxy";
+    nw.Title = (UBYTE *)"Hyperbolic Paraboloid  z = A(x^2-y^2)";
     nw.Type = CUSTOMSCREEN; nw.Screen = scr;
     if (!(win = OpenWindow(&nw))) return 0;
 
@@ -219,7 +219,7 @@ static void set_title(int fps)
     k += fmt_int(titlebuf + k, mesh.n);
     k += fmt_str(titlebuf + k, " tilt "); k += fmt_int(titlebuf + k, tilt);
     k += fmt_str(titlebuf + k, " D "); k += fmt_int(titlebuf + k, camd);
-    k += fmt_str(titlebuf + k, " K "); k += fmt_int(titlebuf + k, kmil);
+    k += fmt_str(titlebuf + k, " A "); k += fmt_int(titlebuf + k, kmil);
     k += fmt_str(titlebuf + k, "  "); k += fmt_int(titlebuf + k, fps);
     fmt_str(titlebuf + k, " fps");
     SetWindowTitles(win, (UBYTE *)titlebuf, (UBYTE *)-1);

@@ -54,3 +54,15 @@ Paul's spec (pasted 2026-11-30) plus three reference frames from the original de
 - `tests/run_host_test.sh`: 361 vertices, 684 edges, step constants, projection sanity (known corners), Bresenham
   properties and exact clipping (visible part of a clipped line == same pixels of the unclipped line), frame checksum.
 - `saddle BENCH` on WinUAE: ticks and checksum; must equal the host checksum.
+
+## Revision 2 (2026-11-30): surface and orientation from the frame-by-frame video analysis
+Milestone 1 drew z = K*x*y with the height along the depth axis and spun the sheet like a flipping card, so it read as a
+wavy rectangle. Revised, following the analysis notes (treat their numbers as starting points, not measurements):
+- Surface: z = A*(x*x - y*y), A = 0.006 (`K_MIL` 6, now meaning A*1000), H = 100. Peaks +60 at the middles of the left/right
+  edges, dips -60 at the middles of the top/bottom edges, zero on the diagonals (the same saddle as K*x*y turned 45 degrees).
+- Orientation: height is the screen-vertical axis; the saddle spins about the vertical axis like a turntable (yaw first),
+  then the camera pitches down by `TILT_DEFAULT` = 85 units (about 30 degrees; test 57..85). Projection and 60% auto-fit unchanged.
+- Period: the saddle repeats every 180 degrees of yaw, so the 7.75 s "visible turn" is taken as a half turn:
+  `STEP_PAL` 338, `STEP_NTSC` 282 (15.5 s per 360). If a side-by-side shows 7.75 s is the full turn, use 676 / 564.
+- Still open (tune by eye against the 0:58 / 0:46 frames): yaw offset so the crest sits top-centre-right, GRID_N 16/18/20, A 4..8.
+Keys: J/K = A down/up, Up/Down = pitch, +/- = grid, [ ] = camera distance, G = green shade.
