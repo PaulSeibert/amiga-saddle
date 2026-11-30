@@ -19,17 +19,45 @@
 typedef unsigned char  u8;
 typedef short          s16;
 
+#define MAXV          ((MAXGRID + 1) * (MAXGRID + 1))
+#define MAXEDGES      (2 * MAXGRID * (MAXGRID + 1))
+#define KTAB_MAX      6144   /* entries of the perspective-divide table (project.s) */
+
+/* Argument block of project.s (the field offsets are equates there; tests/asm_test.c checks them). Filled by C on every call. */
+typedef struct {
+    const s16 *xs, *ys;      /*  0,  4 grid coordinates */
+    long *arec, *brec;       /*  8, 12 scratch: per column 3 longs (x,y,z contributions << 6), per row 3 longs */
+    const long *zc;          /* 16     per vertex 2 longs: (z*M11)<<6, (z*M21)<<6 */
+    s16 *sx, *sy;            /* 20, 24 outputs */
+    u8 *ok;                  /* 28 */
+    const s16 *ktab;         /* 32     kbase/den indexed by Z (entry of Z = 0), or 0: use the divs loop */
+    long n, cx, cy, w, h;    /* 36 .. 52 */
+    long kbase, d8;          /* 56, 60 */
+    long m00, m02, m10, m12, m20, m22;   /* 64 .. 84 yaw/pitch matrix (low words) */
+    long outside;            /* 88     out: a vertex behind the camera or outside 0..w-1 x 0..h-1 */
+} ProjArgs;
+
 typedef struct {
     int n;                                   /* quads per side */
     int nv;                                  /* (n+1)^2 vertices */
     int tilt, d, kmil;                       /* pitch (1024/turn), camera distance, K*1000 */
     int pixq8;                               /* pixels per world unit at z = 0, 8.8 */
     int cx, cy;                              /* screen centre in the drawing area */
+    int w, h;                                /* drawing area (the clip rectangle) */
+    int outside;                             /* set by mesh_project: some vertex is behind the camera or outside the area */
+    int nedges;                              /* 2*n*(n+1) */
+    int zb;                                  /* >0: perspective table valid for |Z| <= zb (no vertex can be behind the camera) */
     s16 xs[MAXGRID + 1], ys[MAXGRID + 1];    /* grid coordinates, Q3 world units */
-    s16 zz[(MAXGRID + 1) * (MAXGRID + 1)];   /* surface height, Q3 */
-    s16 sx[(MAXGRID + 1) * (MAXGRID + 1)];   /* projected vertices */
-    s16 sy[(MAXGRID + 1) * (MAXGRID + 1)];
-    u8  ok[(MAXGRID + 1) * (MAXGRID + 1)];   /* 0 when behind the camera */
+    s16 zz[MAXV];                            /* surface height, Q3 */
+    s16 sx[MAXV];                            /* projected vertices */
+    s16 sy[MAXV];
+    u8  ok[MAXV];                            /* 0 when behind the camera */
+    /* prepared by mesh_setup for the 68000 code */
+    long zc[2 * MAXV];                       /* (z*cos tilt)<<6 and (z*-sin tilt)<<6 per vertex */
+    long arec[3 * (MAXGRID + 1)], brec[3 * (MAXGRID + 1)];
+    s16 ktab[KTAB_MAX];                      /* perspective divide: index Z + zb */
+    s16 edges[2 * MAXEDGES + 2];             /* (byte offset of vertex a, of vertex b) in draw order; ends with -1 */
+    ProjArgs pa;
 } Mesh;
 
 extern const short sintab[1024];             /* sin, scale 1024 (tools/mksin.py) */
@@ -38,7 +66,9 @@ extern const short sintab[1024];             /* sin, scale 1024 (tools/mksin.py)
 long surface_z(long x8, long y8, int kmil);
 
 void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h);   /* w,h = drawing area */
-void mesh_project(Mesh *m, int yaw);                              /* yaw: 0..1023 */
+void mesh_project(Mesh *m, int yaw);                              /* yaw: 0..1023; project.s when USE_ASM_PROJECT, else C */
+void mesh_project_c(Mesh *m, int yaw);                            /* the C reference (output of project.s must equal it) */
+void mesh_project_asm(Mesh *m, int yaw);                          /* project.s through its argument block (USE_ASM_PROJECT) */
 int  mesh_edge_count(const Mesh *m);                              /* 2*n*(n+1) */
 /* Draw every edge once (right then down neighbour) into a 1-bitplane buffer. Returns segments drawn. */
 int  mesh_draw(const Mesh *m, u8 *plane, int bpr, int w, int h);
@@ -46,5 +76,11 @@ int  mesh_draw(const Mesh *m, u8 *plane, int bpr, int w, int h);
 unsigned long fnv_bytes(const u8 *p, long n, unsigned long h);
 /* Bresenham with exact per-pixel clipping. */
 void line_draw(u8 *plane, int bpr, int w, int h, int x0, int y0, int x1, int y1);
+
+/* Blitter line mode (docs/SPEC.md, milestone 2). The register values for the line (x0,y0)-(x1,y1) so that the blitter
+ * sets exactly the pixels line_draw() sets. con0 includes the start bit (x0 & 15) in bits 15..12 and USEA|USEC|USED with
+ * minterm D = A or C; the start address (y0*bpr + (x0>>3 & ~1)) is the caller's. */
+typedef struct { unsigned short con0, con1, aptl, bmod, amod, size; } BlitParams;
+void line_params(int x0, int y0, int x1, int y1, BlitParams *p);
 
 #endif

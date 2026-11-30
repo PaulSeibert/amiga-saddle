@@ -12,11 +12,13 @@ python3 tools/mkicon.py art/icon.txt build/saddle.info 8192
 python3 tools/mksin.py build/sintab.c
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
   "${AGK_TOOLCHAIN_IMAGE:-amigadev/crosstools:m68k-amigaos}" sh -euc '
-  m68k-amigaos-gcc -mcrt=nix13 -m68000 -O2 -Wall -Wextra -Wno-unused-parameter -s -Isrc \
-    -o build/saddle src/main.c src/mesh.c build/sintab.c
+  vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/project.o src/project.s     # projection
+  vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/blitline.o src/blitline.s   # blitter lines
+  m68k-amigaos-gcc -mcrt=nix13 -m68000 -O2 -Wall -Wextra -Wno-unused-parameter -s -Isrc -DUSE_ASM_PROJECT \
+    -o build/saddle src/main.c src/mesh.c src/fast.c build/sintab.c build/project.o build/blitline.o
   # AmigaDOS 1.3: redirection must come right after the command name
   printf "saddle\n" > build/startup-sequence
-  printf "saddle >Work:saddle-report.txt REPORT\nsaddle >Work:saddle-bench.txt BENCH\nsaddle\n" > build/startup-test
+  printf "saddle >Work:saddle-report.txt REPORT\nsaddle >Work:saddle-linetest.txt LINETEST\nsaddle >Work:saddle-bench.txt BENCH\nsaddle\n" > build/startup-test
   rm -f build/saddle.adf build/saddle-test.adf
   for v in saddle saddle-test; do
     seq=build/startup-sequence; [ $v = saddle-test ] && seq=build/startup-test

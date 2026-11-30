@@ -128,6 +128,66 @@ static void test_lines(void)
     }
 }
 
+
+/* The blitter's line mode as the Amiga Hardware Reference Manual describes it, driven by line_params(): one dot per
+ * row of BLTSIZE, SUD = x is the long axis, AUL = always up/left, SUL = sometimes up/left, the error term steps the short
+ * axis while its sign bit is clear and adds BLTBMOD when the sign is set, else BLTAMOD. */
+static void model_blit_line(u8 *plane, int bpr, int x0, int y0, const BlitParams *p)
+{
+    int x = x0, y = y0, k, rows = p->size >> 6;
+    short e = (short)p->aptl;
+    int sud = (p->con1 >> 4) & 1, sul = (p->con1 >> 3) & 1, aul = (p->con1 >> 2) & 1;
+    CHECK(((p->con1 & 0x40) != 0) == (e < 0), "SIGN bit matches the sign of BLTAPTL");
+    for (k = 0; k < rows; k++) {
+        int sign = e < 0;
+        plane[(long)y * bpr + (x >> 3)] |= (u8)(0x80 >> (x & 7));
+        if (sud) { x += aul ? -1 : 1; if (!sign) y += sul ? -1 : 1; }
+        else     { y += aul ? -1 : 1; if (!sign) x += sul ? -1 : 1; }
+        e = (short)(e + (sign ? (short)p->bmod : (short)p->amod));
+    }
+}
+
+static long blt_lines, blt_bad_lines, blt_bad_pixels;
+
+static void compare_blit(int x0, int y0, int x1, int y1)
+{
+    static u8 a[32 * 256], b[32 * 256];
+    BlitParams p;
+    int i;
+    long bad = 0;
+    memset(a, 0, sizeof a);
+    memset(b, 0, sizeof b);
+    line_draw(a, 32, 256, 256, x0, y0, x1, y1);
+    line_params(x0, y0, x1, y1, &p);
+    model_blit_line(b, 32, x0, y0, &p);
+    for (i = 0; i < (int)sizeof a; i++) {
+        u8 d = a[i] ^ b[i];
+        while (d) { bad += d & 1; d >>= 1; }
+    }
+    blt_lines++;
+    if (bad) { blt_bad_lines++; blt_bad_pixels += bad; }
+}
+
+static void test_blitter_lines(void)
+{
+    int x0, y0, x1, y1, t;
+    blt_lines = blt_bad_lines = blt_bad_pixels = 0;
+    for (y0 = 0; y0 < 12; y0++) for (x0 = 0; x0 < 12; x0++)          /* every pair in a 12x12 window starting at 0..11 */
+        for (y1 = 0; y1 < 12; y1++) for (x1 = 0; x1 < 12; x1++)
+            compare_blit(x0 + 100, y0 + 100, x1 + 100, y1 + 100);
+    srand(777);
+    for (t = 0; t < 300000; t++) {                                   /* random lines, any direction, up to 250 px */
+        x0 = 20 + rand() % 220; y0 = 20 + rand() % 216; x1 = 20 + rand() % 220; y1 = 20 + rand() % 216;
+        compare_blit(x0, y0, x1, y1);
+    }
+    for (t = 0; t < 100000; t++) {                                   /* short lines, the mesh's edge lengths */
+        x0 = 40 + rand() % 180; y0 = 40 + rand() % 150; x1 = x0 + rand() % 41 - 20; y1 = y0 + rand() % 41 - 20;
+        compare_blit(x0, y0, x1, y1);
+    }
+    printf("info: blitter model vs Bresenham: %ld lines, %ld differ, %ld pixels differ\n", blt_lines, blt_bad_lines, blt_bad_pixels);
+    CHECK(blt_bad_lines == 0, "blitter line parameters are not pixel-identical to line_draw (%ld lines)", blt_bad_lines);
+}
+
 static unsigned long frame_checksum(void)
 {
     static Mesh m;
@@ -151,6 +211,7 @@ int main(void)
     test_surface();
     test_projection();
     test_lines();
+    test_blitter_lines();
     printf("checksum 320x232 40 frames: %08lX\n", frame_checksum());
     if (fails) { printf("%d FAILURES\n", fails); return 1; }
     printf("host test PASS\n");

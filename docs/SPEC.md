@@ -66,3 +66,21 @@ wavy rectangle. Revised, following the analysis notes (treat their numbers as st
   `STEP_PAL` 338, `STEP_NTSC` 282 (15.5 s per 360). If a side-by-side shows 7.75 s is the full turn, use 676 / 564.
 - Still open (tune by eye against the 0:58 / 0:46 frames): yaw offset so the crest sits top-centre-right, GRID_N 16/18/20, A 4..8.
 Keys: J/K = A down/up, Up/Down = pitch, +/- = grid, [ ] = camera distance, G = green shade.
+
+## Milestone 2 plan (2026-11-30): toward 25 fps on a stock A500
+Budget per frame 40 ms (BENCH: 80 ticks per 40 frames). Milestone 1 (C): project 98, draw 513, frame 615 ticks (3.2 fps).
+- **Projection in 68000 assembly** (`src/project.s`), output identical to the C reference (`mesh_project_c`: sx, sy, ok, outside).
+  Same arithmetic, so the checksum stays `AE62C1DE`. Per frame only 16x16 multiplies; z*cos/sin(tilt) is precomputed at setup;
+  the perspective divide `kbase/den` is a table lookup (built at setup with the same `divs`), with a generic `divs` loop when
+  the table cannot be proven safe (camera very close).
+- **Lines by the blitter** (`src/blitline.s`): line mode, USEA|USEC|USED, minterm `$FA` (D = A or C, so the result is the OR the
+  C drawer produced), octant table, `BLTAPTL = 4*s - 2*l - 2` (the `-2` makes the blitter step on `error > 0` like the C
+  Bresenham; the textbook `>= 0` differs only at exact ties). Goal: **pixel-identical** to `line_draw`.
+- Edges with a vertex behind the camera or outside the drawing area go through the existing exact per-pixel clipped C line.
+  A frame with no such vertex (the normal case: the auto-fit keeps the mesh inside) draws every edge from one assembly loop.
+- Frame, WaitTOF and copy-to-window logic, time compensation and the live tuning keys are unchanged.
+- The C paths stay available (`FAST_PATH 0` in `main.c`; `saddle BENCH` times both) as the reference.
+- Tests: host (blitter-line model vs C Bresenham, exhaustive and random), vamos (asm projection vs C over many yaws and grids,
+  asm line registers vs `line_params`), WinUAE (`saddle LINETEST`: real blitter vs `line_draw`; `saddle BENCH`: both checksums, ticks).
+- Expectation to check by measurement: the 68000 needs roughly 300 cycles to set up one blitter line, so 684 lines are about
+  29 ms before the projection; whether 25 fps is reachable is what this milestone measures.

@@ -21,6 +21,69 @@ long surface_z(long x8, long y8, int kmil)
     return ((x8 * x8 - y8 * y8) * kmil) / 8000L;
 }
 
+/* The Amiga build sets USE_ASM_PROJECT: mesh_project is project.s then, mesh_project_c stays the reference. */
+#ifdef USE_ASM_PROJECT
+extern void mesh_project_run(ProjArgs *a);          /* project.s */
+#endif
+
+/* Everything the 68000 code reads that does not change from frame to frame: z*cos/sin(tilt) per vertex, the edge list. */
+static void mesh_prepare_static(Mesh *m)
+{
+    int n = m->n, w1 = n + 1, i, j, k = 0;
+    short cxt = icos(m->tilt), sxt = (short)-isin(m->tilt);
+    for (j = 0; j <= n; j++)
+        for (i = 0; i <= n; i++) {
+            int v = j * w1 + i;
+            m->zc[2 * v]     = (long)((unsigned long)((long)m->zz[v] * cxt) << 6);
+            m->zc[2 * v + 1] = (long)((unsigned long)((long)m->zz[v] * sxt) << 6);
+            if (i < n) { m->edges[k++] = (s16)(2 * v); m->edges[k++] = (s16)(2 * (v + 1)); }
+            if (j < n) { m->edges[k++] = (s16)(2 * v); m->edges[k++] = (s16)(2 * (v + w1)); }
+        }
+    m->edges[k] = -1;
+    m->nedges = k / 2;
+    m->zb = 0;
+}
+
+static long isqrt_l(long v)
+{
+    long r = 0, bit = 1L << 30;
+    while (bit > v) bit >>= 2;
+    while (bit) {
+        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
+        else r >>= 1;
+        bit >>= 2;
+    }
+    return r;
+}
+
+/* The perspective divide as a table (kbase/den for every possible depth), when it can be proven that no vertex gets behind the
+ * camera and the 16-bit quotient cannot overflow. The rows of the rotation are unit vectors, so |Z| <= the distance of the
+ * farthest corner from the centre (plus 3% for the rounded trig values). */
+static void mesh_prepare_table(Mesh *m)
+{
+    int n = m->n, i, v, zb, z;
+    long kbase = (long)m->pixq8 * m->d * 64, d8 = 8L * m->d, xm = 0, ym = 0, zm = 0, r;
+    for (i = 0; i <= n; i++) {
+        long a = m->xs[i] < 0 ? -m->xs[i] : m->xs[i], b = m->ys[i] < 0 ? -m->ys[i] : m->ys[i];
+        if (a > xm) xm = a;
+        if (b > ym) ym = b;
+    }
+    for (v = 0; v < m->nv; v++) {
+        long a = m->zz[v] < 0 ? -m->zz[v] : m->zz[v];
+        if (a > zm) zm = a;
+    }
+    r = isqrt_l(xm * xm + ym * ym + zm * zm);
+    zb = (int)(r + r / 32 + 8);
+    m->zb = 0;
+    if (2 * zb + 1 > KTAB_MAX || d8 - zb < 400 || kbase / (d8 - zb) > 32767)
+        return;
+    for (z = -zb; z <= zb; z++)
+        m->ktab[z + zb] = div_q(kbase, (short)(z + d8));
+    for (v = 0; v < m->nv; v++)
+        m->ok[v] = 1;
+    m->zb = zb;
+}
+
 void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h)
 {
     int i, j, ext;
@@ -33,6 +96,8 @@ void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h)
     m->kmil = kmil;
     m->cx = w / 2;
     m->cy = h / 2;
+    m->w = w;
+    m->h = h;
     for (i = 0; i <= n; i++) {
         m->xs[i] = (s16)(-H_WORLD * 8 + (2L * H_WORLD * 8 * i) / n);
         m->ys[i] = m->xs[i];
@@ -45,6 +110,7 @@ void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h)
                  (long)(H_WORLD * kmil * H_WORLD / 1000) * icos(m->tilt)) >> 10);
     if (ext < 20) ext = 20;
     m->pixq8 = (int)(((long)h * SIZE_PCT * 256 / 200) / ext);
+    mesh_prepare_static(m);
 
     /* Auto-fit: perspective magnifies the near corner, so measure the real projected height over a
      * full turn and scale until the tallest view is SIZE_PCT% of the drawing height. */
@@ -62,9 +128,10 @@ void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h)
         }
         m->pixq8 = (int)((long)m->pixq8 * ((long)h * SIZE_PCT / 100) / range);
     }
+    mesh_prepare_table(m);
 }
 
-void mesh_project(Mesh *m, int yaw)
+void mesh_project_c(Mesh *m, int yaw)
 {
     long Ax[MAXGRID + 1], Ay[MAXGRID + 1], Az[MAXGRID + 1], Bx[MAXGRID + 1], By[MAXGRID + 1], Bz[MAXGRID + 1];
     short cyw = icos(yaw), syw = isin(yaw), cxt = icos(m->tilt), sxt = (short)-isin(m->tilt);
@@ -75,6 +142,7 @@ void mesh_project(Mesh *m, int yaw)
     long kbase = (long)m->pixq8 * m->d * 64;
     long d8 = 8L * m->d;
 
+    m->outside = 0;
     for (i = 0; i <= n; i++) {
         Ax[i] = (long)M00 * m->xs[i];
         Ay[i] = (long)M10 * m->xs[i];
@@ -96,6 +164,7 @@ void mesh_project(Mesh *m, int yaw)
             long den = Z + d8;
             if (den < 400) {
                 m->ok[v] = 0;
+                m->outside = 1;
                 continue;
             }
             {
@@ -103,8 +172,45 @@ void mesh_project(Mesh *m, int yaw)
                 m->sx[v] = (short)(m->cx + (((long)X * k2) >> 14));
                 m->sy[v] = (short)(m->cy - (((long)Y * k2) >> 14));
                 m->ok[v] = 1;
+                if (m->sx[v] < 0 || m->sx[v] >= m->w || m->sy[v] < 0 || m->sy[v] >= m->h)
+                    m->outside = 1;
             }
         }
+}
+
+#ifdef USE_ASM_PROJECT
+/* The same arithmetic as mesh_project_c, in project.s. Offsets of sy/ok from sx are equates there. */
+_Static_assert(sizeof(s16) * MAXV == 3362, "project.s: SYD");
+void mesh_project_asm(Mesh *m, int yaw)
+{
+    ProjArgs *a = &m->pa;
+    short cyw = icos(yaw), syw = isin(yaw), cxt = icos(m->tilt), sxt = (short)-isin(m->tilt);
+    a->xs = m->xs; a->ys = m->ys;
+    a->arec = m->arec; a->brec = m->brec;
+    a->zc = m->zc;
+    a->sx = m->sx; a->sy = m->sy; a->ok = m->ok;
+    a->ktab = m->zb ? m->ktab + m->zb : 0;
+    a->n = m->n; a->cx = m->cx; a->cy = m->cy; a->w = m->w; a->h = m->h;
+    a->kbase = (long)m->pixq8 * m->d * 64;
+    a->d8 = 8L * m->d;
+    a->m00 = cyw;
+    a->m02 = syw;
+    a->m10 = (short)(((long)sxt * syw) >> 10);
+    a->m12 = (short)(-(((long)sxt * cyw) >> 10));
+    a->m20 = (short)(-(((long)cxt * syw) >> 10));
+    a->m22 = (short)(((long)cxt * cyw) >> 10);
+    mesh_project_run(a);
+    m->outside = (int)a->outside;
+}
+#endif
+
+void mesh_project(Mesh *m, int yaw)
+{
+#ifdef USE_ASM_PROJECT
+    mesh_project_asm(m, yaw);
+#else
+    mesh_project_c(m, yaw);
+#endif
 }
 
 int mesh_edge_count(const Mesh *m)
@@ -177,4 +283,27 @@ void line_draw(u8 *plane, int bpr, int w, int h, int x0, int y0, int x1, int y1)
         if (e2 > -dy) { err -= dy; x0 += sxs; }
         if (e2 < dx) { err += dx; y0 += sys; }
     }
+}
+
+/* Blitter line registers. s = the short and l = the long axis (in pixels); the blitter's error term is kept in BLTAPTL
+ * scaled by two: it steps along the short axis while the term is >= 0 and adds 4s - 4l then, else 4s.
+ * The C Bresenham above steps on error > 0 (strict), so the initial term is 4s - 2l - 2: tie = no step. */
+void line_params(int x0, int y0, int x1, int y1, BlitParams *p)
+{
+    int dx = x1 - x0, dy = y1 - y0, l, s, code, apt;
+    int left = dx < 0, up = dy < 0;
+    if (left) dx = -dx;
+    if (up) dy = -dy;
+    if (dx >= dy) { l = dx; s = dy; code = 16 | (left ? 4 : 0) | (up ? 8 : 0); }      /* x is the long axis: SUD */
+    else          { l = dy; s = dx; code = (left ? 8 : 0) | (up ? 4 : 0); }          /* y is the long axis */
+#ifndef BLT_TIE_FIX
+#define BLT_TIE_FIX 1
+#endif
+    apt = 4 * s - 2 * l - 2 * BLT_TIE_FIX;
+    p->con0 = (unsigned short)(((x0 & 15) << 12) | 0x0BFA);
+    p->con1 = (unsigned short)(code | 1 | (apt < 0 ? 0x40 : 0));
+    p->aptl = (unsigned short)apt;
+    p->bmod = (unsigned short)(4 * s);
+    p->amod = (unsigned short)(4 * s - 4 * l);
+    p->size = (unsigned short)(((l + 1) << 6) | 2);
 }

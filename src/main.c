@@ -2,7 +2,8 @@
  * AT&T UNIX PC demo. AmigaOS 1.3+ (V33), 68000, no FPU. (c) 2026 Desert Palms Software. Freeware.
  *   saddle           window on a custom 1-bitplane screen
  *   saddle REPORT    print the constants (vertices, edges, steps)
- *   saddle BENCH     headless timing + frame checksum (must equal tests/run_host_test.sh)
+ *   saddle BENCH     headless timing + frame checksums of the C and the fast path (the C one must equal tests/run_host_test.sh)
+ *   saddle LINETEST  the real blitter's lines against the C Bresenham, pixel by pixel
  * Keys: Esc/Q/click/close gadget quit, Space pause, +/- grid, Up/Down tilt, [ ] camera distance, J/K curvature, G green shade. */
 #include <exec/types.h>
 #include <exec/memory.h>
@@ -20,9 +21,12 @@
 #include <proto/intuition.h>
 #include <proto/graphics.h>
 #include "mesh.h"
+#include "fast.h"
 
 #define TIME_COMPENSATED 1        /* 1: angle advances by the vertical blanks elapsed (7.75 s/turn at any fps);
                                      0: the same step per drawn frame (spec, literal) */
+#define FAST_PATH        1        /* 1: projection in 68000 assembly and lines by the blitter (src/project.s, src/blitline.s);
+                                     0: the C reference (mesh_project_c, line_draw) - BENCH times both */
 #define SHOW_CAPTION     1        /* the reference frames have a caption under the plot */
 #define GREEN_BRIGHT     0x0F0    /* verify */
 #define GREEN_DARK       0x0A0    /* verify */
@@ -93,7 +97,41 @@ static int report(void)
     line_out("step NTSC (Q8 per vblank): ", STEP_NTSC);
     line_out("tilt: ", TILT_DEFAULT);
     line_out("pixq8 at 320x232: ", m.pixq8);
+    line_out("fast path (1 = asm projection + blitter lines): ", FAST_PATH);
+    line_out("perspective table zb (0 = divs loop): ", m.zb);
     return 0;
+}
+
+static BlitDev bdev;
+
+/* One frame into a bitmap. The C reference path and the fast path draw the same pixels (BENCH and LINETEST check). */
+static void frame_c(Mesh *m, PLANEPTR pl, int bpr, int w, int h, int yaw)
+{
+    BltClear(pl, (ULONG)bpr * h, 1);
+    mesh_project_c(m, yaw);
+    mesh_draw(m, pl, bpr, w, h);
+}
+
+static void frame_fast(Mesh *m, PLANEPTR pl, int bpr, int w, int h, int yaw)
+{
+    BltClear(pl, (ULONG)bpr * h, 0);                    /* the blitter clears while the CPU projects */
+    mesh_project_asm(m, yaw);
+    OwnBlitter();                                       /* waits for the clear */
+    mesh_draw_blit(m, &bdev, pl, bpr, w, h);
+    DisownBlitter();
+}
+
+#if FAST_PATH
+#define frame_live frame_fast
+#else
+#define frame_live frame_c
+#endif
+
+static void print_sum(const char *label, unsigned long sum)
+{
+    char b[96]; int k = fmt_str(b, label);
+    k += fmt_hex(b + k, sum); b[k++] = '\n'; b[k] = 0;
+    puts_out(b);
 }
 
 static int bench(void)
@@ -102,9 +140,8 @@ static int bench(void)
     static struct BitMap bm;
     PLANEPTR pl;
     int f, bpr;
-    unsigned long sum = 2166136261UL;
+    unsigned long sum = 2166136261UL, sumf = 2166136261UL;
     ULONG t0;
-    char b[96]; int k;
 
     GfxBase = (struct GfxBase *)OpenLibrary((CONST_STRPTR)"graphics.library", 33);
     if (!GfxBase) return 20;
@@ -113,38 +150,150 @@ static int bench(void)
     bm.Planes[0] = pl;
     bpr = bm.BytesPerRow;
     mesh_setup(&m, GRID_N, TILT_DEFAULT, D_DEFAULT, K_MIL, 320, 232);
+    blit_init(&bdev, pl, bpr, 320, 232, (volatile u8 *)0xDFF000);
+    line_out("perspective table (0 = divs loop), zb: ", m.zb);
 
-    for (f = 0; f < 40; f++) {                         /* checksum pass */
-        BltClear(pl, (ULONG)bpr * 232, 1);
-        mesh_project(&m, f * 25);
-        mesh_draw(&m, pl, bpr, 320, 232);
+    for (f = 0; f < 40; f++) {                         /* checksum pass: C reference, then the fast path */
+        frame_c(&m, pl, bpr, 320, 232, f * 25);
         sum = fnv_bytes(pl, (long)bpr * 232, sum);
+        frame_fast(&m, pl, bpr, 320, 232, f * 25);
+        sumf = fnv_bytes(pl, (long)bpr * 232, sumf);
     }
-    k = fmt_str(b, "checksum 320x232 40 frames: ");
-    k += fmt_hex(b + k, sum); b[k++] = '\n'; b[k] = 0;
-    puts_out(b);
+    print_sum("checksum 320x232 40 frames: ", sum);
+    print_sum("checksum fast path:         ", sumf);
+    puts_out(sum == sumf ? "fast path matches the C reference\n" : "FAST PATH DIFFERS FROM THE C REFERENCE\n");
 
-    t0 = now_ticks();                                   /* project only */
+    t0 = now_ticks();                                   /* C reference: project, draw, whole frame */
     for (f = 0; f < 40; f++)
-        mesh_project(&m, f * 25);
+        mesh_project_c(&m, f * 25);
+    line_out("C project x40 ticks: ", (long)(now_ticks() - t0));
+    t0 = now_ticks();
+    for (f = 0; f < 40; f++)
+        mesh_draw(&m, pl, bpr, 320, 232);
+    line_out("C draw x40 ticks: ", (long)(now_ticks() - t0));
+    t0 = now_ticks();
+    for (f = 0; f < 40; f++)
+        frame_c(&m, pl, bpr, 320, 232, f * 25);
+    line_out("C frame x40 ticks: ", (long)(now_ticks() - t0));
+
+    t0 = now_ticks();                                   /* fast path: project only */
+    for (f = 0; f < 40; f++)
+        mesh_project_asm(&m, f * 25);
     line_out("project x40 ticks: ", (long)(now_ticks() - t0));
 
+    mesh_project_asm(&m, 0);
+    OwnBlitter();
     t0 = now_ticks();                                   /* draw only (no clear) */
     for (f = 0; f < 40; f++)
-        mesh_draw(&m, pl, bpr, 320, 232);
+        mesh_draw_blit(&m, &bdev, pl, bpr, 320, 232);
     line_out("draw x40 ticks: ", (long)(now_ticks() - t0));
+    DisownBlitter();
 
     t0 = now_ticks();                                   /* a whole frame */
-    for (f = 0; f < 40; f++) {
-        BltClear(pl, (ULONG)bpr * 232, 1);
-        mesh_project(&m, f * 25);
-        mesh_draw(&m, pl, bpr, 320, 232);
-    }
+    for (f = 0; f < 40; f++)
+        frame_fast(&m, pl, bpr, 320, 232, f * 25);
     line_out("frame x40 ticks: ", (long)(now_ticks() - t0));
 
     FreeRaster(pl, 320, 232);
     CloseLibrary((struct Library *)GfxBase);
     return 0;
+}
+
+/* LINETEST: the real blitter's lines against line_draw. Random lines of every kind inside the bitmap; each is drawn by the
+ * CPU into one plane and by blit_line into another, the touched rows are compared, and the whole planes every 500 lines. */
+static ULONG rseed = 20261130UL;
+static ULONG rnd32(void) { rseed ^= rseed << 13; rseed ^= rseed >> 17; rseed ^= rseed << 5; return rseed; }
+static int rrange(int a, int b) { return a + (int)(rnd32() % (ULONG)(b - a + 1)); }
+
+static int rows_differ(const u8 *a, const u8 *b, int n)
+{
+    while (n-- > 0) if (*a++ != *b++) return 1;
+    return 0;
+}
+
+static int linetest(void)
+{
+    enum { W = 320, H = 232, N = 40000 };
+    static struct BitMap bm;
+    PLANEPTR pa, pb;
+    int bpr, t, bad = 0, first = 1;
+    long pixbad = 0, stray = 0;
+    char b[96]; int k;
+
+    GfxBase = (struct GfxBase *)OpenLibrary((CONST_STRPTR)"graphics.library", 33);
+    if (!GfxBase) return 20;
+    InitBitMap(&bm, 1, W, H);
+    pa = AllocRaster(W, H);
+    pb = AllocRaster(W, H);
+    if (!pa || !pb) return 20;
+    bpr = bm.BytesPerRow;
+    BltClear(pa, (ULONG)bpr * H, 1);
+    BltClear(pb, (ULONG)bpr * H, 1);
+    blit_init(&bdev, pb, bpr, W, H, (volatile u8 *)0xDFF000);
+    OwnBlitter();
+    blit_setup(&bdev.c);
+    for (t = 0; t < N; t++) {
+        int x0, y0, x1, y1, ya, yb, r, c = t % 6, rowsbad = 0;
+        x0 = rrange(0, W - 1); y0 = rrange(0, H - 1);
+        switch (c) {
+        case 0: x1 = rrange(0, W - 1); y1 = rrange(0, H - 1); break;                      /* anywhere */
+        case 1: x1 = x0 + rrange(-24, 24); y1 = y0 + rrange(-24, 24); break;               /* the mesh's edge lengths */
+        case 2: x1 = x0 + rrange(-60, 60); y1 = y0 + rrange(-60, 60); break;
+        case 3: {                                                                          /* ties: axis, diagonal, slopes 1/2 and 2 */
+            int d = rrange(1, 40), m = rrange(0, 3), sx = (rnd32() & 1) ? d : -d, sy = (rnd32() & 1) ? d : -d;
+            x1 = x0 + sx;
+            y1 = m == 0 ? y0 : m == 1 ? y0 + sy : m == 2 ? y0 + sy / 2 : y0 + sy * 2;
+            break; }
+        case 4: x1 = x0 + rrange(-5, 5); y1 = y0 + rrange(-40, 40); break;                 /* steep */
+        default: x1 = x0 + rrange(-40, 40); y1 = y0 + rrange(-5, 5); break;                /* flat */
+        }
+        if (x1 < 0) x1 = 0;
+        if (x1 >= W) x1 = W - 1;
+        if (y1 < 0) y1 = 0;
+        if (y1 >= H) y1 = H - 1;
+        ya = y0 < y1 ? y0 : y1; yb = y0 < y1 ? y1 : y0;
+        for (r = ya; r <= yb; r++) {                    /* clear the rows this line touches (CPU: the blitter is idle) */
+            ULONG *ra = (ULONG *)(pa + (long)r * bpr), *rb = (ULONG *)(pb + (long)r * bpr);
+            int w;
+            for (w = 0; w < bpr / 4; w++) { ra[w] = 0; rb[w] = 0; }
+        }
+        line_draw(pa, bpr, W, H, x0, y0, x1, y1);
+        blit_line(&bdev.c, x0, y0, x1, y1);
+        blit_wait(&bdev.c);
+        for (r = ya; r <= yb; r++)
+            if (rows_differ(pa + (long)r * bpr, pb + (long)r * bpr, bpr)) rowsbad++;
+        if (rowsbad) {
+            int x, y; long pd = 0;
+            for (y = ya; y <= yb; y++)
+                for (x = 0; x < W; x++)
+                    if (((pa[y * bpr + (x >> 3)] ^ pb[y * bpr + (x >> 3)]) >> (7 - (x & 7))) & 1) pd++;
+            bad++; pixbad += pd;
+            if (first) {
+                first = 0;
+                k = fmt_str(b, "first difference: ("); k += fmt_int(b + k, x0); b[k++] = ','; k += fmt_int(b + k, y0);
+                k += fmt_str(b + k, ")-("); k += fmt_int(b + k, x1); b[k++] = ','; k += fmt_int(b + k, y1);
+                k += fmt_str(b + k, ") pixels "); k += fmt_int(b + k, pd); b[k++] = '\n'; b[k] = 0;
+                puts_out(b);
+            }
+            for (r = ya; r <= yb; r++) CopyMem(pa + (long)r * bpr, pb + (long)r * bpr, bpr);   /* resynchronise */
+        }
+        if ((t % 500) == 499) {                         /* whole planes: a stray pixel outside the touched rows */
+            int w, n4 = (bpr * H) / 4;
+            ULONG *ra = (ULONG *)pa, *rb = (ULONG *)pb;
+            for (w = 0; w < n4; w++)
+                if (ra[w] != rb[w]) { stray++; rb[w] = ra[w]; }
+        }
+    }
+    DisownBlitter();
+    line_out("lines tested: ", N);
+    line_out("lines that differ from line_draw: ", bad);
+    line_out("pixels that differ: ", pixbad);
+    line_out("stray words outside the touched rows: ", stray);
+    puts_out(bad == 0 && stray == 0 ? "LINETEST PASS: blitter lines are pixel-identical to line_draw\n" : "LINETEST FAIL\n");
+    FreeRaster(pa, W, H);
+    FreeRaster(pb, W, H);
+    CloseLibrary((struct Library *)GfxBase);
+    return bad == 0 && stray == 0 ? 0 : 10;
 }
 
 /* ---------------------------------------------------------------- display and loop */
@@ -201,6 +350,7 @@ static int open_display(void)
     if (!(plane = AllocRaster(iw, ih))) return 0;
     bm.Planes[0] = plane;
     bpr = bm.BytesPerRow;
+    blit_init(&bdev, plane, bpr, iw, ih, (volatile u8 *)0xDFF000);
     InitRastPort(&orp);
     orp.BitMap = &bm;
     SetAPen(&orp, 1);
@@ -227,9 +377,7 @@ static void set_title(int fps)
 
 static void draw_frame(int yaw)
 {
-    BltClear(plane, (ULONG)bpr * ih, 1);
-    mesh_project(&mesh, yaw);
-    mesh_draw(&mesh, plane, bpr, iw, ih);
+    frame_live(&mesh, plane, bpr, iw, ih, yaw);
 #if SHOW_CAPTION
     Move(&orp, 6, ih - 4);
     Text(&orp, (STRPTR)"HYPERBOLIC PARABOLOID", 21);
@@ -314,7 +462,9 @@ int main(int argc, char **argv)
             return report();
         if ((a[0] & ~0x20) == 'B' && (a[1] & ~0x20) == 'E')
             return bench();
-        puts_out("Saddle 1.0 - (c) 2026 Desert Palms Software. Freeware.\nUsage: saddle [REPORT|BENCH]\n"
+        if ((a[0] & ~0x20) == 'L' && (a[1] & ~0x20) == 'I')
+            return linetest();
+        puts_out("Saddle 1.0 - (c) 2026 Desert Palms Software. Freeware.\nUsage: saddle [REPORT|BENCH|LINETEST]\n"
                  "Keys: Esc/Q quit, Space pause, +/- grid, Up/Down tilt, [ ] distance, J/K curvature, G shade\n");
         return 5;
     }
