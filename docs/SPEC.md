@@ -82,5 +82,6 @@ Budget per frame 40 ms (BENCH: 80 ticks per 40 frames). Milestone 1 (C): project
 - The C paths stay available (`FAST_PATH 0` in `main.c`; `saddle BENCH` times both) as the reference.
 - Tests: host (blitter-line model vs C Bresenham, exhaustive and random), vamos (asm projection vs C over many yaws and grids,
   asm line registers vs `line_params`), WinUAE (`saddle LINETEST`: real blitter vs `line_draw`; `saddle BENCH`: both checksums, ticks).
-- Expectation to check by measurement: the 68000 needs roughly 300 cycles to set up one blitter line, so 684 lines are about
-  29 ms before the projection; whether 25 fps is reachable is what this milestone measures.
+- Result (docs/DEVELOPMENT.md): frame 615 -> 144 ticks per 40 frames (13.9 fps raw, 12.5 live), pixel-identical, checksum
+  `AE62C1DE` unchanged. 25 fps is NOT reached: one blitter line costs the 68000 about 510 cycles of setup (49 ms for 684
+  lines), the projection 22 ms.

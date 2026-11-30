@@ -1,7 +1,8 @@
 # Saddle for the Amiga
 
 A rotating hyperbolic paraboloid (z = A*(x*x - y*y)) as a green wireframe on black, after a classic AT&T UNIX PC demo.
-C for Kickstart 1.3+, 68000, no FPU. (c) 2026 Desert Palms Software, freeware.
+C and 68000 assembly for Kickstart 1.3+, 68000, no FPU: the projection is assembly and the lines are drawn by the blitter
+(pixel-identical to the C Bresenham; about 14 fps raw on a stock A500, 12.5 fps live). (c) 2026 Desert Palms Software, freeware.
 
 ## Run it (WinUAE on this PC)
 Double-click **`J:\amiga\Saddle (KS1.3).cmd`** (A500) or **`J:\amiga\Saddle (KS3.1).cmd`**.
@@ -10,7 +11,7 @@ Keys: **Esc** / **Q** / mouse click / close gadget quit, **Space** pause, **+ / 
 **[ / ]** camera distance, **J / K** saddle height A (A*1000), **G** bright/dark green. The title shows the settings and fps.
 
 ## Rebuild
-`cd ~/amiga-sw/saddle && ./build.sh` (Docker `amigadev/crosstools:m68k-amigaos`), tests: `tests/run_host_test.sh`.
-Command line: `saddle REPORT` (constants), `saddle BENCH` (timing + frame checksum, equals the host test's).
+`cd ~/amiga-sw/saddle && ./build.sh` (Docker `amigadev/crosstools:m68k-amigaos`, vasm + gcc), tests: `tests/run_host_test.sh`, `tests/run_asm_test.sh` (vamos).
+Command line: `saddle REPORT` (constants), `saddle BENCH` (timing, frame checksums of the C and the fast path; the C one equals the host test's), `saddle LINETEST` (real blitter lines against the C Bresenham).
 
 See `docs/SPEC.md` (the spec, the tunables marked "verify", and notes from the reference frames) and `docs/DEVELOPMENT.md`.

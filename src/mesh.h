@@ -35,6 +35,7 @@ typedef struct {
     long kbase, d8;          /* 56, 60 */
     long m00, m02, m10, m12, m20, m22;   /* 64 .. 84 yaw/pitch matrix (low words) */
     long outside;            /* 88     out: a vertex behind the camera or outside 0..w-1 x 0..h-1 */
+    long nocheck;            /* 92     in: C proved every vertex lands inside the window (table loop without the window test) */
 } ProjArgs;
 
 typedef struct {
@@ -46,6 +47,7 @@ typedef struct {
     int w, h;                                /* drawing area (the clip rectangle) */
     int outside;                             /* set by mesh_project: some vertex is behind the camera or outside the area */
     int nedges;                              /* 2*n*(n+1) */
+    int xmax, zmax;                          /* largest |x| (= |y|) and |z| of the grid, Q3 */
     int zb;                                  /* >0: perspective table valid for |Z| <= zb (no vertex can be behind the camera) */
     s16 xs[MAXGRID + 1], ys[MAXGRID + 1];    /* grid coordinates, Q3 world units */
     s16 zz[MAXV];                            /* surface height, Q3 */

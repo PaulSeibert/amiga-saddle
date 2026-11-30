@@ -34,6 +34,7 @@ PA_M12  equ     76
 PA_M20  equ     80
 PA_M22  equ     84
 PA_OUT  equ     88
+PA_NOCHK equ    92
 
 SYD     equ     3362            ; sy[] - sx[] in bytes: (MAXGRID+1)^2 * 2 (mesh.c asserts it)
 
@@ -176,6 +177,8 @@ _mesh_project_run:
 
         ; ---- table loop: k = ktab[Z]; every vertex is in front of the camera (ok[] was set when the table was built)
 .tab:   move.l  d0,a4
+        tst.l   PA_NOCHK(a6)
+        bne.s   .nrow
 .trow:  move.l  LBREC(sp),a0
         movem.l (a0)+,d5-d7
         move.l  a0,LBREC(sp)
@@ -200,6 +203,25 @@ _mesh_project_run:
         bra     .done
 .tout:  move.w  #1,LOUT(sp)
         bra.s   .tnext
+
+        ; ---- table loop without the window test: C proved every vertex lands inside (a->nocheck)
+.nrow:  move.l  LBREC(sp),a0
+        movem.l (a0)+,d5-d7
+        move.l  a0,LBREC(sp)
+        move.l  LAREC(sp),a0
+        move.w  LN(sp),d4
+.ncol:  move.l  8(a0),d2
+        add.l   d7,d2
+        add.l   4(a1),d2
+        swap    d2
+        add.w   d2,d2
+        move.w  (a4,d2.w),d3
+        XY
+        lea     12(a0),a0
+        addq.l  #8,a1
+        dbra    d4,.ncol
+        subq.w  #1,LROWS(sp)
+        bpl.s   .nrow
 
 .done:  moveq   #0,d0
         move.w  LOUT(sp),d0

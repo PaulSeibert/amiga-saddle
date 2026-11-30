@@ -72,6 +72,8 @@ static void mesh_prepare_table(Mesh *m)
         long a = m->zz[v] < 0 ? -m->zz[v] : m->zz[v];
         if (a > zm) zm = a;
     }
+    m->xmax = (int)(xm > ym ? xm : ym);
+    m->zmax = (int)zm;
     r = isqrt_l(xm * xm + ym * ym + zm * zm);
     zb = (int)(r + r / 32 + 8);
     m->zb = 0;
@@ -199,6 +201,26 @@ void mesh_project_asm(Mesh *m, int yaw)
     a->m12 = (short)(-(((long)sxt * cyw) >> 10));
     a->m20 = (short)(-(((long)cxt * syw) >> 10));
     a->m22 = (short)(((long)cxt * cyw) >> 10);
+    /* Can any vertex leave the window this frame? Box bounds from this frame's matrix (16x16 multiplies), with the
+     * largest scale the table gives for the nearest possible depth. If not, the loop skips the window test. */
+    a->nocheck = 0;
+    if (m->zb) {
+        short xm = (short)m->xmax, zm = (short)m->zmax;
+        short am00 = cyw < 0 ? -cyw : cyw, am02 = syw < 0 ? -syw : syw, acx = cxt < 0 ? -cxt : cxt, asx = sxt < 0 ? -sxt : sxt;
+        short am10 = (short)(a->m10 < 0 ? -a->m10 : a->m10), am12 = (short)(a->m12 < 0 ? -a->m12 : a->m12);
+        short am20 = (short)(a->m20 < 0 ? -a->m20 : a->m20), am22 = (short)(a->m22 < 0 ? -a->m22 : a->m22);
+        short xb = (short)((((long)(short)(am00 + am02) * xm) >> 10) + 2);
+        short yb = (short)((((long)(short)(am10 + am12) * xm + (long)acx * zm) >> 10) + 2);
+        short zb2 = (short)((((long)(short)(am20 + am22) * xm + (long)asx * zm) >> 10) + 2);
+        short k2max, qx, qy, mx, my;
+        if (zb2 > m->zb) zb2 = (short)m->zb;
+        k2max = m->ktab[m->zb - zb2];                   /* the smallest depth: the largest scale */
+        qx = (short)((((long)xb * k2max) >> 14) + 2);
+        qy = (short)((((long)yb * k2max) >> 14) + 2);
+        mx = (short)(m->cx < m->w - 1 - m->cx ? m->cx : m->w - 1 - m->cx);
+        my = (short)(m->cy < m->h - 1 - m->cy ? m->cy : m->h - 1 - m->cy);
+        a->nocheck = (qx < mx && qy < my) ? 1 : 0;
+    }
     mesh_project_run(a);
     m->outside = (int)a->outside;
 }

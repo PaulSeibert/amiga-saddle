@@ -51,6 +51,11 @@ WAITB   macro                           ; a5 = chip registers
         bne.s   .w\@
         endm
 
+WAITN   macro                           ; per line: the CPU spent hundreds of cycles since the last BLTSIZE, no dummy read
+.w\@:   btst    #6,DMACONR(a5)
+        bne.s   .w\@
+        endm
+
 SETUP   macro                           ; a0 = BlitCtx, a5 = chip registers
         WAITB
         moveq   #-1,d0
@@ -106,7 +111,7 @@ LINE    macro
         addq.w  #2,d2
         lsl.w   #5,d2
         addq.w  #2,d2                   ; (l+1) << 6 | 2 = BLTSIZE
-        WAITB
+        WAITN
         swap    d4
         move.w  d0,d4
         move.l  d4,BLTCON0(a5)          ; BLTCON0, BLTCON1
