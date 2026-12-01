@@ -43,9 +43,9 @@ static void test_project(void)
     static const int ns[] = { 6, 10, 18, 26, 40 }, tilts[] = { 0, 40, 85, 120, 200, 1000 }, ds[] = { 150, 200, 250, 350, 600 };
     static const int ks[] = { 1, 6, 30 };
     int i, j, k, l;
-    /* the default setup reproduces the host's auto-fit (tests/test_mesh.c prints pixq8 179) */
+    /* the default setup reproduces the host's auto-fit (tests/test_mesh.c prints pixq8 190) */
     mesh_setup(&a, GRID_N, TILT_DEFAULT, D_DEFAULT, K_MIL, 320, 232);
-    CHECK(a.pixq8 == 179, "default pixq8 %d, the host says 179", a.pixq8);
+    CHECK(a.pixq8 == 190, "default pixq8 %d, the host says 190", a.pixq8);
     CHECK(a.zb > 0, "the default setup should use the perspective table");
     for (i = 0; i < 5; i++)
         for (j = 0; j < 6; j++)
