@@ -68,7 +68,7 @@ extern const short sintab[1024];             /* sin, scale 1024 (tools/mksin.py)
 long surface_z(long x8, long y8, int kmil);
 /* Which surface surface_z computes (set before mesh_setup). 0 = the saddle above (the default, what the tests use);
  * 1 = crossed double saddle sin(pi x) sin(pi y); 2 = central peak with a ring valley and rim (Capture5);
- * 3 = bowl with raised rims, cos(pi x)+cos(pi y) (Capture4). Amplitude = kmil*80 in Q3 for every surface. */
+ * 3 = the rimmed bowl upside down, cos(pi x)+cos(pi y): central dome, drooping corners (Capture4 flipped). Amplitude = kmil*80 in Q3 for every surface. */
 #define NSURF 4
 extern int mesh_surface;
 extern const char *const surface_name[NSURF];

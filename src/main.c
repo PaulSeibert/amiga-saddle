@@ -304,7 +304,7 @@ static struct RastPort orp;
 static PLANEPTR plane;
 static Mesh mesh;
 static int iw, ih, bpr, bl, bt, scrh;
-static int surf = 0, grid = GRID_N, tilt = TILT_DEFAULT, camd = D_DEFAULT, kmil = K_MIL, bright = 1;
+static int surf = 3, grid = GRID_N, tilt = TILT_DEFAULT, camd = D_DEFAULT, kmil = K_MIL, bright = 1;
 static char titlebuf[80];
 
 static void close_display(void)
