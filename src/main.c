@@ -395,7 +395,7 @@ static int open_display(void)
     scrh = is_pal() ? 256 : 200;
     ns.Width = 320; ns.Height = scrh; ns.Depth = 1;
     ns.DetailPen = 0; ns.BlockPen = 1; ns.ViewModes = 0;
-    ns.Type = CUSTOMSCREEN; ns.DefaultTitle = (UBYTE *)"Hyperbolic Paraboloid";
+    ns.Type = CUSTOMSCREEN; ns.DefaultTitle = (UBYTE *)"Saddle 1.0  -  Desert Palms Software";
     if (!(scr = OpenScreen(&ns))) return 0;
     set_palette();
 
@@ -404,7 +404,7 @@ static int open_display(void)
     nw.DetailPen = 0; nw.BlockPen = 1;
     nw.IDCMPFlags = CLOSEWINDOW | RAWKEY | MOUSEBUTTONS;
     nw.Flags = WINDOWCLOSE | WINDOWDRAG | ACTIVATE | SMART_REFRESH | NOCAREREFRESH;
-    nw.Title = (UBYTE *)"Hyperbolic Paraboloid  z = A(x^2-y^2)";
+    nw.Title = (UBYTE *)"Saddle";
     nw.Type = CUSTOMSCREEN; nw.Screen = scr;
     if (!(win = OpenWindow(&nw))) return 0;
 

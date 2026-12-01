@@ -5,7 +5,7 @@ AT&T UNIX PC demo. It starts **opaque**: a 24x24 sheet draped over an X, nearer 
 one bitplane. **O** switches to the see-through wireframe (every edge drawn). C and 68000 assembly for Kickstart 1.3+, 68000, no FPU:
 the projection is assembly; see-through lines are drawn by the blitter (pixel-identical to the C Bresenham), the opaque picture by
 a CPU pixel loop with a per-column horizon (identical to its C reference). Speed on a stock A500: see docs/DEVELOPMENT.md
-(opaque 40x40 is about 1.7 frames a second, 24x24 about 3.4). (c) 2026 Desert Palms Software, freeware.
+(opaque 40x40 is about 1.7 frames a second, 24x24 about 3.4 raw, about 3 live). (c) 2026 Desert Palms Software, freeware.
 
 ## Run it (WinUAE on this PC)
 Double-click **`J:\amiga\Saddle (KS1.3).cmd`** (A500) or **`J:\amiga\Saddle (KS3.1).cmd`**.
