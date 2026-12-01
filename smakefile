@@ -5,7 +5,7 @@
 ; SAS/C object; if you only have SAS's own assembler, `asm` should take them as they are (not tried).
 ; Needs NDK 2.0+ headers (SAS/C 6.5x ships them). C names get a leading underscore in both SAS/C and the .s files.
 CFLAGS = CPU=68000 DATA=NEAR OPT NOSTKCHK NOICONS NOVERSION DEFINE=USE_ASM_PROJECT IDIR=src
-OBJS   = build/main.o build/mesh.o build/fast.o build/sintab.o build/project.o build/blitline.o
+OBJS   = build/main.o build/mesh.o build/fast.o build/sintab.o build/project.o build/blitline.o build/opaque.o build/opaquec.o
 
 build/saddle: build $(OBJS)
 	sc LINK $(OBJS) TO build/saddle NOICONS
@@ -27,6 +27,12 @@ build/sintab.o: src/sintab.c
 
 build/project.o: src/project.s
 	vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/project.o src/project.s
+
+build/opaquec.o: src/opaque.c src/mesh.h
+	sc $(CFLAGS) src/opaque.c OBJNAME=build/opaquec.o
+
+build/opaque.o: src/opaque.s
+	vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/opaque.o src/opaque.s
 
 build/blitline.o: src/blitline.s
 	vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/blitline.o src/blitline.s

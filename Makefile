@@ -11,7 +11,7 @@ ASFLAGS = -quiet -Fhunk -m68000 -x
 MKDIR   = mkdir -p
 RM      = rm -f
 
-OBJS = build/main.o build/mesh.o build/fast.o build/sintab.o build/project.o build/blitline.o
+OBJS = build/main.o build/mesh.o build/fast.o build/sintab.o build/project.o build/blitline.o build/opaque.o build/opaquec.o
 
 all: build/saddle
 
@@ -37,6 +37,14 @@ build/sintab.o: src/sintab.c
 build/project.o: src/project.s
 	-@$(MKDIR) build
 	$(AS) $(ASFLAGS) -o build/project.o src/project.s
+
+build/opaquec.o: src/opaque.c src/mesh.h
+	-@$(MKDIR) build
+	$(CC) $(CFLAGS) -c -o build/opaquec.o src/opaque.c
+
+build/opaque.o: src/opaque.s
+	-@$(MKDIR) build
+	$(AS) $(ASFLAGS) -o build/opaque.o src/opaque.s
 
 build/blitline.o: src/blitline.s
 	-@$(MKDIR) build

@@ -47,3 +47,14 @@ int mesh_draw_blit(const Mesh *m, BlitDev *d, u8 *plane, int bpr, int w, int h)
     blit_wait(c);
     return segs;
 }
+
+int mesh_draw_opaque_fast(Mesh *m, int yaw, BlitDev *d, u8 *plane, int bpr, int w, int h)
+{
+    OpqCtx c;
+    mesh_prepare_opaque(m, yaw);
+    if (m->outside || w > OQ_MAXW)
+        return mesh_opaque_c(m, plane, bpr, w, h);
+    c.sx = m->sx; c.sy = m->sy; c.list = m->olist; c.rowaddr = d->rowaddr; c.hz = m->hz; c.bpr = bpr; c.w = w;
+    opq_run(&c);
+    return m->nedges;
+}
