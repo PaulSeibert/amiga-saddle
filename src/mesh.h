@@ -8,7 +8,7 @@
 #define K_MIL         6      /* A * 1000: z = A*(x*x - y*y), A = 0.006, edge-midpoint height +-A*H*H = +-60. Tune 4..8 */ /* verify */
 #define GRID_N        24     /* quads per side (the spec said 16..20; a tighter mesh matches the original better, 18 is faster) */ /* verify */
 #define MAXGRID       40
-#define TILT_DEFAULT  85     /* pitch, 1024 units per circle (85 = about 30 degrees; frame analysis says 57..85) */ /* verify */
+#define TILT_DEFAULT  69     /* pitch, 1024 units per circle (69 = about 24 degrees; Up once = 77; earlier reading 57..85) */ /* verify */
 #define D_DEFAULT     350    /* camera distance in world units */                              /* verify */
 #define YAW_START     0      /* opening yaw, 1024 units per turn (the demo spins, so this only picks the first view) */ /* verify */
 #define SIZE_PCT      60     /* mesh fills about this % of the drawing height */                /* verify */

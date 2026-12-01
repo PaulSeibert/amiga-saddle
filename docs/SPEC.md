@@ -85,3 +85,4 @@ Budget per frame 40 ms (BENCH: 80 ticks per 40 frames). Milestone 1 (C): project
 - Result (docs/DEVELOPMENT.md): frame 615 -> 144 ticks per 40 frames (13.9 fps raw, 12.5 live), pixel-identical, checksum
   `AE62C1DE` unchanged. 25 fps is NOT reached: one blitter line costs the 68000 about 510 cycles of setup (49 ms for 684
   lines), the projection 22 ms.
+- Tilt default changed to 69 (about 24 degrees) on 2026-11-30 at Paul's request; Up key adds 8 (77), Down subtracts.
