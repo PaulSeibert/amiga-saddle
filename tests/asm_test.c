@@ -134,7 +134,7 @@ static void test_blitline(void)
         int v0 = a.edges[2 * (a.nedges - 1)] >> 1, v1 = a.edges[2 * (a.nedges - 1) + 1] >> 1;
         BlitParams p;
         line_params(a.sx[v0], a.sy[v0], a.sx[v1], a.sy[v1], &p);
-        CHECK(a.nedges == 684 && rw(0x42) == p.con1 && rw(0x58) == p.size && rw(0x62) == p.bmod, "blit_edges ends on the last edge of the list");
+        CHECK(a.nedges == 2 * GRID_N * (GRID_N + 1) && rw(0x42) == p.con1 && rw(0x58) == p.size && rw(0x62) == p.bmod, "blit_edges ends on the last edge of the list");
     }
     printf("info: blitline.s registers and pixels checked\n");
 }
