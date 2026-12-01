@@ -1,7 +1,7 @@
 # Saddle for the Amiga
 
 A rotating sheet (a hyperbolic paraboloid, z = A*(x*x - y*y), and four other surfaces) as a green wireframe on black, after a classic
-AT&T UNIX PC demo. It starts **opaque**: a 40x40 sheet draped over an X, nearer parts hide the parts behind them (hidden lines removed),
+AT&T UNIX PC demo. It starts **opaque**: a 24x24 sheet draped over an X, nearer parts hide the parts behind them (hidden lines removed),
 one bitplane. **O** switches to the see-through wireframe (every edge drawn). C and 68000 assembly for Kickstart 1.3+, 68000, no FPU:
 the projection is assembly; see-through lines are drawn by the blitter (pixel-identical to the C Bresenham), the opaque picture by
 a CPU pixel loop with a per-column horizon (identical to its C reference). Speed on a stock A500: see docs/DEVELOPMENT.md

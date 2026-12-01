@@ -430,16 +430,16 @@ static void retune(void)
 
 static void set_title(int fps)
 {
-    int k = fmt_str(titlebuf, opq ? "Opaque " : "Wire ");
-    k += fmt_str(titlebuf + k, surf ? "surface " : "Hyperbolic Paraboloid  ");
-    if (surf) { k += fmt_int(titlebuf + k, surf); titlebuf[k++] = ' '; }
+    /* fps first: the title is wider than the window, so the tail is cut off */
+    int k = fmt_int(titlebuf, fps / 10); titlebuf[k++] = '.'; k += fmt_int(titlebuf + k, fps % 10);
+    k += fmt_str(titlebuf + k, opq ? " fps Opaque S" : " fps Wire S");
+    k += fmt_int(titlebuf + k, surf); titlebuf[k++] = ' ';
     k += fmt_int(titlebuf + k, mesh.n); titlebuf[k++] = 'x';
     k += fmt_int(titlebuf + k, mesh.n);
-    k += fmt_str(titlebuf + k, " tilt "); k += fmt_int(titlebuf + k, tilt);
-    k += fmt_str(titlebuf + k, " D "); k += fmt_int(titlebuf + k, camd);
-    k += fmt_str(titlebuf + k, " A "); k += fmt_int(titlebuf + k, kmil);
-    k += fmt_str(titlebuf + k, "  "); k += fmt_int(titlebuf + k, fps / 10); titlebuf[k++] = '.'; k += fmt_int(titlebuf + k, fps % 10);
-    fmt_str(titlebuf + k, " fps");
+    k += fmt_str(titlebuf + k, " T"); k += fmt_int(titlebuf + k, tilt);
+    k += fmt_str(titlebuf + k, " D"); k += fmt_int(titlebuf + k, camd);
+    k += fmt_str(titlebuf + k, " A"); k += fmt_int(titlebuf + k, kmil);
+    titlebuf[k] = 0;
     SetWindowTitles(win, (UBYTE *)titlebuf, (UBYTE *)-1);
 }
 

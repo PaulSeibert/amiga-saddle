@@ -6,7 +6,7 @@
 /* ---- tunables (see docs/SPEC.md; "verify" = tune against the original demo) ---- */
 #define H_WORLD       100    /* surface half-width in world units */                         /* verify */
 #define K_MIL         6      /* A * 1000: z = A*(x*x - y*y), A = 0.006, edge-midpoint height +-A*H*H = +-60. Tune 4..8 */ /* verify */
-#define GRID_N        40     /* quads per side (Paul's target look is 40x40; the spec said 16..20, 24 and 18 are faster) */ /* verify */
+#define GRID_N        24     /* quads per side (Paul's target look is 40x40; the spec said 16..20, 24 and 18 are faster) */ /* verify */
 #define SURF_DEFAULT  4      /* start surface: a flat sheet draped over an X */
 #define OPAQUE_DEFAULT 1     /* 1: hidden lines removed (key O toggles), 0: see-through */
 #define OQ_MAXW       320    /* widest drawing area the opaque horizon handles */

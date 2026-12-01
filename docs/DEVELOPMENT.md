@@ -74,7 +74,7 @@ The reference frames look more curved (try K 8..12) and steeper than 20 degrees 
 All live: `J/K`, `Up/Down`, `+/-`. More vertices cost linearly: 28x28 is about 2.4x the 18x18 time.
 
 ## Milestone 3 (opaque mode), 2026-11-30
-Paul's look is the default now: surface 4, 40x40, tilt 69, D 350, opaque, one bitplane. **O** toggles see-through (the title says `Opaque` or `Wire`).
+Paul's look is the default now: surface 4, 24x24 (40x40 via the grid keys, 1.7 fps), tilt 69, D 350, opaque, one bitplane. **O** toggles see-through (the title says `Opaque` or `Wire`).
 Definition, algorithm comparison and tests are in docs/SPEC.md (Milestone 3 plan). Short version: strips of edges near to far along the grid axis
 most aligned with the view, a per-column hull [T,B], a pixel is visible iff y <= T[x] or y >= B[x] of the hull at the start of its strip.
 
