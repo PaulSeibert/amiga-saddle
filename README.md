@@ -8,7 +8,7 @@ C and 68000 assembly for Kickstart 1.3+, 68000, no FPU: the projection is assemb
 Double-click **`J:\amiga\Saddle (KS1.3).cmd`** (A500) or **`J:\amiga\Saddle (KS3.1).cmd`**.
 
 Keys: **Esc** / **Q** / mouse click / close gadget quit, **Space** pause, **+ / -** grid size, **Up / Down** tilt,
-**[ / ]** camera distance, **J / K** saddle height A (A*1000), **G** bright/dark green. The title shows the settings and fps.
+**[ / ]** camera distance, **J / K** saddle height A (A*1000), **G** bright/dark green, **S** next surface (saddle, crossed double saddle, peak and ripple, rimmed bowl). The title shows the settings and fps.
 
 ## Rebuild
 `cd ~/amiga-sw/saddle && ./build.sh` (Docker `amigadev/crosstools:m68k-amigaos`, vasm + gcc), tests: `tests/run_host_test.sh`, `tests/run_asm_test.sh` (vamos).

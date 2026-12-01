@@ -16,9 +16,29 @@ static inline short div_q(long n, short d)
 
 /* z = A*(x*x - y*y); x8, y8 and the result are Q3 world units: z8 = (x8*x8 - y8*y8)*A/8. Peaks at the
  * middles of the left/right edges, dips at the middles of the top/bottom edges, zero on the diagonals. */
+int mesh_surface = 0;
+const char *const surface_name[NSURF] = {
+    "HYPERBOLIC PARABOLOID", "CROSSED DOUBLE SADDLE", "PEAK AND RIPPLE       ", "RIMMED BOWL           "
+};
+
+static long isqrt_l(long v);   /* defined below */
+
 long surface_z(long x8, long y8, int kmil)
 {
-    return ((x8 * x8 - y8 * y8) * kmil) / 8000L;
+    long amp = (long)kmil * 80;                    /* Q3 height scale: +-60 world units at kmil 6 */
+    switch (mesh_surface) {
+    case 1:                                         /* sin(pi x) sin(pi y): four lobes, saddles crossing at 90 degrees */
+        return (long)isin((int)(x8 * 512 / 800)) * isin((int)(y8 * 512 / 800)) / 1024 * amp / 1024;
+    case 2: {                                       /* cos(1.5 pi r) fading outwards: peak, valley ring, rim */
+        long r8 = isqrt_l(x8 * x8 + y8 * y8);
+        long c = icos((int)(r8 * 768 / 800));
+        return c * amp / 1024 * (1600 - r8) / 1600;
+    }
+    case 3:                                         /* high rims, sagging middle */
+        return -((long)icos((int)(x8 * 512 / 800)) + icos((int)(y8 * 512 / 800))) * amp / 2048;
+    default:
+        return ((x8 * x8 - y8 * y8) * kmil) / 8000L;
+    }
 }
 
 /* The Amiga build sets USE_ASM_PROJECT: mesh_project is project.s then, mesh_project_c stays the reference. */

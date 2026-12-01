@@ -66,6 +66,12 @@ extern const short sintab[1024];             /* sin, scale 1024 (tools/mksin.py)
 
 /* The surface z = A*(x*x - y*y), z is the height (the vertical axis on screen). Q3 in, Q3 out; kmil = A*1000. */
 long surface_z(long x8, long y8, int kmil);
+/* Which surface surface_z computes (set before mesh_setup). 0 = the saddle above (the default, what the tests use);
+ * 1 = crossed double saddle sin(pi x) sin(pi y); 2 = central peak with a ring valley and rim (Capture5);
+ * 3 = bowl with raised rims, cos(pi x)+cos(pi y) (Capture4). Amplitude = kmil*80 in Q3 for every surface. */
+#define NSURF 4
+extern int mesh_surface;
+extern const char *const surface_name[NSURF];
 
 void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h);   /* w,h = drawing area */
 void mesh_project(Mesh *m, int yaw);                              /* yaw: 0..1023; project.s when USE_ASM_PROJECT, else C */

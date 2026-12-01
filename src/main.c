@@ -304,7 +304,7 @@ static struct RastPort orp;
 static PLANEPTR plane;
 static Mesh mesh;
 static int iw, ih, bpr, bl, bt, scrh;
-static int grid = GRID_N, tilt = TILT_DEFAULT, camd = D_DEFAULT, kmil = K_MIL, bright = 1;
+static int surf = 0, grid = GRID_N, tilt = TILT_DEFAULT, camd = D_DEFAULT, kmil = K_MIL, bright = 1;
 static char titlebuf[80];
 
 static void close_display(void)
@@ -359,12 +359,14 @@ static int open_display(void)
 
 static void retune(void)
 {
+    mesh_surface = surf;
     mesh_setup(&mesh, grid, tilt, camd, kmil, iw, ih);
 }
 
 static void set_title(int fps)
 {
-    int k = fmt_str(titlebuf, "Hyperbolic Paraboloid  ");
+    int k = fmt_str(titlebuf, surf ? "Surface " : "Hyperbolic Paraboloid  ");
+    if (surf) { k += fmt_int(titlebuf + k, surf); titlebuf[k++] = ' '; }
     k += fmt_int(titlebuf + k, mesh.n); titlebuf[k++] = 'x';
     k += fmt_int(titlebuf + k, mesh.n);
     k += fmt_str(titlebuf + k, " tilt "); k += fmt_int(titlebuf + k, tilt);
@@ -380,7 +382,7 @@ static void draw_frame(int yaw)
     frame_live(&mesh, plane, bpr, iw, ih, yaw);
 #if SHOW_CAPTION
     Move(&orp, 6, ih - 4);
-    Text(&orp, (STRPTR)"HYPERBOLIC PARABOLOID", 21);
+    Text(&orp, (STRPTR)surface_name[surf], 21);
 #endif
     WaitTOF();
     BltBitMapRastPort(&bm, 0, 0, win->RPort, bl, bt, iw, ih, 0xC0);
@@ -417,6 +419,7 @@ static int run(void)
                 case 0x27: kmil += 1; redo = 1; break;                          /* K: more curved */
                 case 0x26: kmil -= 1; redo = 1; break;                          /* J: less curved */
                 case 0x24: bright = !bright; set_palette(); break;              /* G */
+                case 0x21: surf = (surf + 1) % NSURF; redo = 1; break;          /* S: next surface */
                 }
             }
         }
