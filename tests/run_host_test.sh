@@ -5,5 +5,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 python3 tools/mksin.py build/sintab.c
-gcc -O2 -Wall -Wextra -o build/test_mesh tests/test_mesh.c src/mesh.c build/sintab.c
+gcc -O2 -Wall -Wextra -o build/test_mesh tests/test_mesh.c src/mesh.c src/opaque.c build/sintab.c
 build/test_mesh

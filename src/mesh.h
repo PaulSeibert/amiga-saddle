@@ -6,7 +6,11 @@
 /* ---- tunables (see docs/SPEC.md; "verify" = tune against the original demo) ---- */
 #define H_WORLD       100    /* surface half-width in world units */                         /* verify */
 #define K_MIL         6      /* A * 1000: z = A*(x*x - y*y), A = 0.006, edge-midpoint height +-A*H*H = +-60. Tune 4..8 */ /* verify */
-#define GRID_N        24     /* quads per side (the spec said 16..20; a tighter mesh matches the original better, 18 is faster) */ /* verify */
+#define GRID_N        40     /* quads per side (Paul's target look is 40x40; the spec said 16..20, 24 and 18 are faster) */ /* verify */
+#define SURF_DEFAULT  4      /* start surface: a flat sheet draped over an X */
+#define OPAQUE_DEFAULT 1     /* 1: hidden lines removed (key O toggles), 0: see-through */
+#define OQ_MAXW       320    /* widest drawing area the opaque horizon handles */
+#define OQ_COLS       (OQ_MAXW + 16)   /* hull array length: the assembly copies 14 columns at a time and may overrun by 13 */
 #define MAXGRID       40
 #define TILT_DEFAULT  69     /* pitch, 1024 units per circle (69 = about 24 degrees; Up once = 77; earlier reading 57..85) */ /* verify */
 #define D_DEFAULT     350    /* camera distance in world units */                              /* verify */
@@ -60,6 +64,10 @@ typedef struct {
     long arec[3 * (MAXGRID + 1)], brec[3 * (MAXGRID + 1)];
     s16 ktab[KTAB_MAX];                      /* perspective divide: index Z + zb */
     s16 edges[2 * MAXEDGES + 2];             /* (byte offset of vertex a, of vertex b) in draw order; ends with -1 */
+    /* opaque mode (docs/SPEC.md, milestone 3) */
+    s16 olist[2 * MAXEDGES + MAXGRID + 3];   /* edges strip by strip, near to far: (a,b) byte offsets, -2 ends a strip, -1 the list */
+    int oorient;                             /* orientation olist was built for (-1: none) */
+    s16 hz[4 * OQ_COLS];                     /* per column hull: T, B (the picture so far), Tn, Bn (the strip being drawn), OQ_COLS each */
     ProjArgs pa;
 } Mesh;
 
@@ -73,6 +81,20 @@ long surface_z(long x8, long y8, int kmil);
 #define NSURF 5
 extern int mesh_surface;
 extern const char *const surface_name[NSURF];
+
+/* ---- opaque mode: hidden lines removed (docs/SPEC.md, milestone 3). Pure C reference; src/opaque.s must equal it. ---- */
+/* Orientation 0..3 for a yaw: bit 0 = the strips are columns of constant x (else rows of constant y), bit 1 = the near row has the
+ * highest index. Chosen from the depth gradient (M20, M22) of the yaw/pitch matrix. */
+int  mesh_orient(const Mesh *m, int yaw);
+/* Fill m->olist for an orientation (edges strip by strip, near strip first). */
+void mesh_build_olist(Mesh *m, int orient);
+/* The reference renderer, one frame into a cleared 1-bitplane buffer: draws m->olist (build it first). A pixel is set when
+ * y <= T[x] or y >= B[x] of the hull at the start of its strip; see the spec. Returns the number of edges walked. */
+int  mesh_opaque_c(Mesh *m, u8 *plane, int bpr, int w, int h);
+/* orientation for yaw, list rebuilt when it changed, then mesh_opaque_c */
+int  mesh_draw_opaque_c(Mesh *m, int yaw, u8 *plane, int bpr, int w, int h);
+int  mesh_prepare_opaque(Mesh *m, int yaw);                       /* builds the list for yaw when needed; returns the orientation */
+extern int mesh_force_c_project;                                  /* tests: 1 makes mesh_project use the C reference */
 
 void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h);   /* w,h = drawing area */
 void mesh_project(Mesh *m, int yaw);                              /* yaw: 0..1023; project.s when USE_ASM_PROJECT, else C */

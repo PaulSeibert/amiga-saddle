@@ -125,6 +125,7 @@ void mesh_setup(Mesh *m, int n, int tilt, int d, int kmil, int w, int h)
     m->cy = h / 2;
     m->w = w;
     m->h = h;
+    m->oorient = -1;
     for (i = 0; i <= n; i++) {
         m->xs[i] = (s16)(-H_WORLD * 8 + (2L * H_WORLD * 8 * i) / n);
         m->ys[i] = m->xs[i];
@@ -251,10 +252,13 @@ void mesh_project_asm(Mesh *m, int yaw)
 }
 #endif
 
+int mesh_force_c_project = 0;
+
 void mesh_project(Mesh *m, int yaw)
 {
 #ifdef USE_ASM_PROJECT
-    mesh_project_asm(m, yaw);
+    if (mesh_force_c_project) mesh_project_c(m, yaw);
+    else mesh_project_asm(m, yaw);
 #else
     mesh_project_c(m, yaw);
 #endif

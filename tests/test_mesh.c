@@ -188,12 +188,15 @@ static void test_blitter_lines(void)
     CHECK(blt_bad_lines == 0, "blitter line parameters are not pixel-identical to line_draw (%ld lines)", blt_bad_lines);
 }
 
+#include "opaque_tests.h"
+
 static unsigned long frame_checksum(void)
 {
     static Mesh m;
     static u8 plane[40 * 232];
     unsigned long h = 2166136261UL;
     int f;
+    mesh_surface = SURF_DEFAULT;
     mesh_setup(&m, GRID_N, TILT_DEFAULT, D_DEFAULT, K_MIL, 320, 232);
     for (f = 0; f < 40; f++) {
         memset(plane, 0, sizeof plane);
@@ -201,6 +204,7 @@ static unsigned long frame_checksum(void)
         mesh_draw(&m, plane, 40, 320, 232);
         h = fnv_bytes(plane, sizeof plane, h);
     }
+    mesh_surface = 0;
     return h;
 }
 
@@ -212,7 +216,12 @@ int main(void)
     test_projection();
     test_lines();
     test_blitter_lines();
+    test_walk_forms();
+    test_opaque_flat();
+    test_opaque_synthetic();
+    test_opaque_surface();
     printf("checksum 320x232 40 frames: %08lX\n", frame_checksum());
+    printf("opaque checksum 320x232 40 frames: %08lX\n", opaque_checksum());
     if (fails) { printf("%d FAILURES\n", fails); return 1; }
     printf("host test PASS\n");
     return 0;

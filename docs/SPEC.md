@@ -86,3 +86,44 @@ Budget per frame 40 ms (BENCH: 80 ticks per 40 frames). Milestone 1 (C): project
   `AE62C1DE` unchanged. 25 fps is NOT reached: one blitter line costs the 68000 about 510 cycles of setup (49 ms for 684
   lines), the projection 22 ms.
 - Tilt default changed to 69 (about 24 degrees) on 2026-11-30 at Paul's request; Up key adds 8 (77), Down subtracts.
+
+## Milestone 3 plan (2026-11-30): OPAQUE mode (hidden lines removed), the new default
+Paul's target look: surface 4 (draped over an X), 40x40 grid, tilt 69, D 350, the sheet opaque (a nearer part of the sheet hides the
+parts behind it), green wire grid on black, one bitplane. 25 fps is not required; the look is. Defaults become: GRID_N 40, surface 4,
+opaque ON. Key **O** (raw 0x18) toggles opaque / see-through (the old all-edges mode stays); the window title shows the mode.
+All other keys work in both modes. Tests that froze 24/18/179/190 follow the constants.
+
+### Algorithms considered
+(a) Painter's cells: for every cell back to front erase the projected quad, then draw its outline. By the blitter that is an area-fill
+    pass (outline into a scratch plane in fill mode, fill, masked erase) plus 4 lines per cell: 1,600 cells, each at least 4 x 510
+    cycles of line setup and about 600 for the fill blits = well over 4 M cycles (0.5 s) before any pixel work (estimate, not built).
+    The C version of it is kept as the *test oracle* (tests/test_mesh.c).
+(b) Floating horizon, strip by strip, per-column visible interval, edges rasterised by the CPU (the visibility decision is per pixel,
+    so the blitter cannot draw the edge). At 40x40 an edge is 5-8 pixels long, so a CPU pixel loop costs about what a blitter line
+    setup costs. Both grid directions are handled because a strip is the lateral edges of one row plus the depth edges that join
+    it to the previous row; every edge belongs to exactly one strip and is drawn once.
+(c) Hybrid (blitter for edges proven fully visible): the proof needs the same per-pixel walk. Not pursued.
+**Chosen: (b).** It is the only one whose cost scales with edge pixels, not with cells x blitter jobs.
+
+### Definition of the opaque picture (the C reference mesh_draw_opaque_c is the spec; the 68000 code must equal it bit for bit)
+- Order: strips along the grid axis most aligned with the view direction (the one with the larger |depth gradient|: M22 for rows
+  of constant y, M20 for columns of constant x; ties -> y), nearest row first; the sign of the gradient says which end is near.
+- State: per screen column x a hull [T[x], B[x]] (T = smallest y, B = largest y drawn or covered so far), empty at the start (T=32767, B=-1).
+- Strip 0 = the lateral edges of the nearest row. Strip r >= 1 = the depth edges between row r-1 and r, and the lateral edges of row r.
+  Every edge is walked from its lower-index vertex to the higher one with the same Bresenham as line_draw (the pixel set of an edge is
+  the see-through pixel set). A pixel (x,y) is visible iff y <= T[x] or y >= B[x] of the hull as it was **at the start of the strip**
+  (so the edges of one strip never hide one another and the order inside a strip does not matter). Visible pixels are set; every
+  visible pixel widens a copy (Tn, Bn) of the hull; at the end of the strip the hull := the copy.
+- Frames with a vertex behind the camera or outside the window use the C reference (exact per-pixel clip; pixels outside draw nothing).
+- Consequence: an opaque frame's lit pixels are always a subset of the see-through frame's; a sheet with no fold (flat) is identical.
+
+### Tests (TDD)
+- host: flat sheet = see-through at every yaw; synthetic folded mesh with rows at known y checks exactly which pixels vanish;
+  opaque is a subset of see-through, strictly fewer pixels on the real surface; nearest row always complete; the C reference against
+  the painter's-cells oracle (difference reported and bounded); checksum of 40 opaque frames.
+- vamos: the assembly (src/opaque.s) against the C reference on many setups and yaws; Amiga: BENCH prints both opaque checksums.
+
+### Result (docs/DEVELOPMENT.md has the table)
+Opaque is bit-identical between the C reference and the assembly (host, vamos, KS1.3, KS3.1). It hides 19% of the see-through pixels on
+the default look and agrees with the painter's oracle to under 0.1%. Speed on a stock A500: 40x40 opaque 1.7 fps (see-through 3.1),
+24x24 opaque 3.4 fps (see-through 8.1). The 25 fps target does not apply to this mode.
