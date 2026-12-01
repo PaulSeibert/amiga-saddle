@@ -2,9 +2,11 @@
  * AT&T UNIX PC demo. AmigaOS 1.3+ (V33), 68000, no FPU. (c) 2026 Desert Palms Software. Freeware.
  *   saddle           window on a custom 1-bitplane screen
  *   saddle REPORT    print the constants (vertices, edges, steps)
- *   saddle BENCH     headless timing + frame checksums of the C and the fast path (the C one must equal tests/run_host_test.sh)
+ *   saddle BENCH [n] [F]  headless timing + frame checksums of the C and the fast path, see-through and opaque, grid n (default
+ *                    GRID_N); F also times the C reference (slow). The C checksums must equal tests/run_host_test.sh
  *   saddle LINETEST  the real blitter's lines against the C Bresenham, pixel by pixel
- * Keys: Esc/Q/click/close gadget quit, Space pause, +/- grid, Up/Down tilt, [ ] camera distance, J/K curvature, G green shade. */
+ * Keys: Esc/Q/click/close gadget quit, Space pause, +/- grid, Up/Down tilt, [ ] camera distance, J/K curvature, G green shade,
+ *       S next surface, O opaque (hidden lines removed) / see-through. */
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
@@ -99,6 +101,8 @@ static int report(void)
     line_out("pixq8 at 320x232: ", m.pixq8);
     line_out("fast path (1 = asm projection + blitter lines): ", FAST_PATH);
     line_out("perspective table zb (0 = divs loop): ", m.zb);
+    line_out("start surface: ", SURF_DEFAULT);
+    line_out("opaque by default (1 = hidden lines removed): ", OPAQUE_DEFAULT);
     return 0;
 }
 
@@ -121,11 +125,37 @@ static void frame_fast(Mesh *m, PLANEPTR pl, int bpr, int w, int h, int yaw)
     DisownBlitter();
 }
 
+/* The opaque frames (hidden lines removed; mesh_draw_opaque_c is the reference, opaque.s the fast version). The CPU draws the
+ * pixels, so the blitter only clears. */
+static void frame_opaque_c(Mesh *m, PLANEPTR pl, int bpr, int w, int h, int yaw)
+{
+    BltClear(pl, (ULONG)bpr * h, 1);
+    mesh_project_c(m, yaw);
+    mesh_draw_opaque_c(m, yaw, pl, bpr, w, h);
+}
+
+static void frame_opaque_fast(Mesh *m, PLANEPTR pl, int bpr, int w, int h, int yaw)
+{
+    BltClear(pl, (ULONG)bpr * h, 0);                    /* the blitter clears while the CPU projects */
+    mesh_project_asm(m, yaw);
+    WaitBlit();
+    mesh_draw_opaque_fast(m, yaw, &bdev, pl, bpr, w, h);
+}
+
+static int opq = OPAQUE_DEFAULT;
+
 #if FAST_PATH
-#define frame_live frame_fast
+#define frame_see frame_fast
+#define frame_opq frame_opaque_fast
 #else
-#define frame_live frame_c
+#define frame_see frame_c
+#define frame_opq frame_opaque_c
 #endif
+static void frame_live(Mesh *m, PLANEPTR pl, int bpr, int w, int h, int yaw)
+{
+    if (opq) frame_opq(m, pl, bpr, w, h, yaw);
+    else frame_see(m, pl, bpr, w, h, yaw);
+}
 
 static void print_sum(const char *label, unsigned long sum)
 {
@@ -134,13 +164,13 @@ static void print_sum(const char *label, unsigned long sum)
     puts_out(b);
 }
 
-static int bench(void)
+static int bench(int n, int full)
 {
     static Mesh m;
     static struct BitMap bm;
     PLANEPTR pl;
     int f, bpr;
-    unsigned long sum = 2166136261UL, sumf = 2166136261UL;
+    unsigned long sum = 2166136261UL, sumf = 2166136261UL, osum = 2166136261UL, osumf = 2166136261UL;
     ULONG t0;
 
     GfxBase = (struct GfxBase *)OpenLibrary((CONST_STRPTR)"graphics.library", 33);
@@ -149,8 +179,11 @@ static int bench(void)
     if (!(pl = AllocRaster(320, 232))) return 20;
     bm.Planes[0] = pl;
     bpr = bm.BytesPerRow;
-    mesh_setup(&m, GRID_N, TILT_DEFAULT, D_DEFAULT, K_MIL, 320, 232);
+    mesh_surface = SURF_DEFAULT;
+    mesh_setup(&m, n, TILT_DEFAULT, D_DEFAULT, K_MIL, 320, 232);
     blit_init(&bdev, pl, bpr, 320, 232, (volatile u8 *)0xDFF000);
+    line_out("== grid quads per side: ", n);
+    line_out("surface: ", SURF_DEFAULT);
     line_out("perspective table (0 = divs loop), zb: ", m.zb);
 
     for (f = 0; f < 40; f++) {                         /* checksum pass: C reference, then the fast path */
@@ -162,19 +195,34 @@ static int bench(void)
     print_sum("checksum 320x232 40 frames: ", sum);
     print_sum("checksum fast path:         ", sumf);
     puts_out(sum == sumf ? "fast path matches the C reference\n" : "FAST PATH DIFFERS FROM THE C REFERENCE\n");
+    for (f = 0; f < 40; f++) {                         /* opaque: C reference, then the assembly */
+        frame_opaque_c(&m, pl, bpr, 320, 232, f * 25);
+        osum = fnv_bytes(pl, (long)bpr * 232, osum);
+        frame_opaque_fast(&m, pl, bpr, 320, 232, f * 25);
+        osumf = fnv_bytes(pl, (long)bpr * 232, osumf);
+    }
+    print_sum("opaque checksum 320x232 40 frames: ", osum);
+    print_sum("opaque checksum fast path:         ", osumf);
+    puts_out(osum == osumf ? "opaque fast path matches the C reference\n" : "OPAQUE FAST PATH DIFFERS FROM THE C REFERENCE\n");
 
-    t0 = now_ticks();                                   /* C reference: project, draw, whole frame */
-    for (f = 0; f < 40; f++)
-        mesh_project_c(&m, f * 25);
-    line_out("C project x40 ticks: ", (long)(now_ticks() - t0));
-    t0 = now_ticks();
-    for (f = 0; f < 40; f++)
-        mesh_draw(&m, pl, bpr, 320, 232);
-    line_out("C draw x40 ticks: ", (long)(now_ticks() - t0));
-    t0 = now_ticks();
-    for (f = 0; f < 40; f++)
-        frame_c(&m, pl, bpr, 320, 232, f * 25);
-    line_out("C frame x40 ticks: ", (long)(now_ticks() - t0));
+    if (full) {
+        t0 = now_ticks();                               /* C reference: project, draw, whole frame */
+        for (f = 0; f < 40; f++)
+            mesh_project_c(&m, f * 25);
+        line_out("C project x40 ticks: ", (long)(now_ticks() - t0));
+        t0 = now_ticks();
+        for (f = 0; f < 40; f++)
+            mesh_draw(&m, pl, bpr, 320, 232);
+        line_out("C draw x40 ticks: ", (long)(now_ticks() - t0));
+        t0 = now_ticks();
+        for (f = 0; f < 40; f++)
+            frame_c(&m, pl, bpr, 320, 232, f * 25);
+        line_out("C frame x40 ticks: ", (long)(now_ticks() - t0));
+        t0 = now_ticks();
+        for (f = 0; f < 40; f++)
+            frame_opaque_c(&m, pl, bpr, 320, 232, f * 25);
+        line_out("C opaque frame x40 ticks: ", (long)(now_ticks() - t0));
+    }
 
     t0 = now_ticks();                                   /* fast path: project only */
     for (f = 0; f < 40; f++)
@@ -193,6 +241,23 @@ static int bench(void)
     for (f = 0; f < 40; f++)
         frame_fast(&m, pl, bpr, 320, 232, f * 25);
     line_out("frame x40 ticks: ", (long)(now_ticks() - t0));
+
+    {                                                   /* opaque: the edge pass alone (the yaw cycles: order and hidden share vary) */
+        ULONG td = 0;
+        for (f = 0; f < 40; f++) {
+            ULONG a;
+            mesh_project_asm(&m, f * 25);
+            BltClear(pl, (ULONG)bpr * 232, 1);
+            a = now_ticks();
+            mesh_draw_opaque_fast(&m, f * 25, &bdev, pl, bpr, 320, 232);
+            td += now_ticks() - a;
+        }
+        line_out("opaque draw x40 ticks (clear and project excluded): ", (long)td);
+    }
+    t0 = now_ticks();
+    for (f = 0; f < 40; f++)
+        frame_opaque_fast(&m, pl, bpr, 320, 232, f * 25);
+    line_out("opaque frame x40 ticks: ", (long)(now_ticks() - t0));
 
     FreeRaster(pl, 320, 232);
     CloseLibrary((struct Library *)GfxBase);
@@ -304,8 +369,8 @@ static struct RastPort orp;
 static PLANEPTR plane;
 static Mesh mesh;
 static int iw, ih, bpr, bl, bt, scrh;
-static int surf = 4, grid = GRID_N, tilt = TILT_DEFAULT, camd = D_DEFAULT, kmil = K_MIL, bright = 1;
-static char titlebuf[80];
+static int surf = SURF_DEFAULT, grid = GRID_N, tilt = TILT_DEFAULT, camd = D_DEFAULT, kmil = K_MIL, bright = 1;
+static char titlebuf[96];
 
 static void close_display(void)
 {
@@ -365,14 +430,15 @@ static void retune(void)
 
 static void set_title(int fps)
 {
-    int k = fmt_str(titlebuf, surf ? "Surface " : "Hyperbolic Paraboloid  ");
+    int k = fmt_str(titlebuf, opq ? "Opaque " : "Wire ");
+    k += fmt_str(titlebuf + k, surf ? "surface " : "Hyperbolic Paraboloid  ");
     if (surf) { k += fmt_int(titlebuf + k, surf); titlebuf[k++] = ' '; }
     k += fmt_int(titlebuf + k, mesh.n); titlebuf[k++] = 'x';
     k += fmt_int(titlebuf + k, mesh.n);
     k += fmt_str(titlebuf + k, " tilt "); k += fmt_int(titlebuf + k, tilt);
     k += fmt_str(titlebuf + k, " D "); k += fmt_int(titlebuf + k, camd);
     k += fmt_str(titlebuf + k, " A "); k += fmt_int(titlebuf + k, kmil);
-    k += fmt_str(titlebuf + k, "  "); k += fmt_int(titlebuf + k, fps);
+    k += fmt_str(titlebuf + k, "  "); k += fmt_int(titlebuf + k, fps / 10); titlebuf[k++] = '.'; k += fmt_int(titlebuf + k, fps % 10);
     fmt_str(titlebuf + k, " fps");
     SetWindowTitles(win, (UBYTE *)titlebuf, (UBYTE *)-1);
 }
@@ -393,6 +459,7 @@ static int run(void)
     int running = 1, paused = 0, frames = 0, pal = is_pal();
     long angle = (long)YAW_START << 8;                                    /* Q8, 1024 units per turn */
     ULONG last = now_ticks(), mark = last;
+    int lastfps = 0;
     int step = pal ? STEP_PAL : STEP_NTSC;
 
     retune();
@@ -400,7 +467,7 @@ static int run(void)
         struct IntuiMessage *msg;
         ULONG now;
         long dt;
-        int redo = 0;
+        int redo = 0, retitle = 0;
         while ((msg = (struct IntuiMessage *)GetMsg(win->UserPort))) {
             ULONG cls = msg->Class; UWORD code = msg->Code;
             ReplyMsg((struct Message *)msg);
@@ -420,6 +487,7 @@ static int run(void)
                 case 0x26: kmil -= 1; redo = 1; break;                          /* J: less curved */
                 case 0x24: bright = !bright; set_palette(); break;              /* G */
                 case 0x21: surf = (surf + 1) % NSURF; redo = 1; break;          /* S: next surface */
+                case 0x18: opq = !opq; retitle = 1; break;                      /* O: opaque / see-through */
                 }
             }
         }
@@ -430,6 +498,7 @@ static int run(void)
         if (kmil < 1) kmil = 1;
         if (kmil > 30) kmil = 30;
         if (redo) retune();
+        if (redo || retitle) set_title(lastfps);
 
         now = now_ticks();
         dt = (long)(now - last);
@@ -448,7 +517,8 @@ static int run(void)
         draw_frame((int)((angle >> 8) & 1023));
         frames++;
         if ((long)(now - mark) >= 100) {                               /* every 2 s */
-            set_title(frames * 50 / (int)(now - mark));
+            lastfps = frames * 500 / (int)(now - mark);        /* tenths of a frame per second */
+            set_title(lastfps);
             frames = 0; mark = now;
         }
     }
@@ -463,12 +533,22 @@ int main(int argc, char **argv)
         const char *a = argv[1];
         if ((a[0] & ~0x20) == 'R' && (a[1] & ~0x20) == 'E')
             return report();
-        if ((a[0] & ~0x20) == 'B' && (a[1] & ~0x20) == 'E')
-            return bench();
+        if ((a[0] & ~0x20) == 'B' && (a[1] & ~0x20) == 'E') {
+            int n = GRID_N, full = 0, k;
+            if (argc > 2) {                             /* BENCH [n] [F] */
+                const char *b = argv[2];
+                int v = 0;
+                while (*b >= '0' && *b <= '9') v = v * 10 + (*b++ - '0');
+                if (v >= 6 && v <= MAXGRID) n = v;
+                for (k = 2; k < argc; k++)
+                    if ((argv[k][0] & ~0x20) == 'F') full = 1;
+            }
+            return bench(n, full);
+        }
         if ((a[0] & ~0x20) == 'L' && (a[1] & ~0x20) == 'I')
             return linetest();
-        puts_out("Saddle 1.0 - (c) 2026 Desert Palms Software. Freeware.\nUsage: saddle [REPORT|BENCH|LINETEST]\n"
-                 "Keys: Esc/Q quit, Space pause, +/- grid, Up/Down tilt, [ ] distance, J/K curvature, G shade\n");
+        puts_out("Saddle 1.0 - (c) 2026 Desert Palms Software. Freeware.\nUsage: saddle [REPORT|BENCH [n] [F]|LINETEST]\n"
+                 "Keys: Esc/Q quit, Space pause, +/- grid, Up/Down tilt, [ ] distance, J/K curvature, G shade, S surface, O opaque\n");
         return 5;
     }
     IntuitionBase = (struct IntuitionBase *)OpenLibrary((CONST_STRPTR)"intuition.library", 33);
