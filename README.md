@@ -15,3 +15,11 @@ Keys: **Esc** / **Q** / mouse click / close gadget quit, **Space** pause, **+ / 
 Command line: `saddle REPORT` (constants), `saddle BENCH` (timing, frame checksums of the C and the fast path; the C one equals the host test's), `saddle LINETEST` (real blitter lines against the C Bresenham).
 
 See `docs/SPEC.md` (the spec, the tunables marked "verify", and notes from the reference frames) and `docs/DEVELOPMENT.md`.
+
+## Build with vbcc or SAS/C
+- **vbcc** (PC or Amiga): `make` (or `vmake`) uses `Makefile`: `vc +aos68k -cpu=68000 -c99 -O2`, vasm for the two `.s` files.
+- **SAS/C 6.x** (on the Amiga): `smake` uses `smakefile`; the `.s` files are assembled with vasm (`vasmm68k_mot -Fhunk`).
+- **bebbo GCC** (what the author uses, builds the ADFs too): `./build.sh`.
+`src/sintab.c` (the sine table) is committed, so no Python is needed; `make sintab` regenerates it.
+Status: the C is checked as C89 (no mixed declarations, GCC inline asm only under `__GNUC__`) and the Makefile was dry-run, but
+vbcc and SAS/C themselves are not installed on the build machine, so neither makefile has been run against its real compiler yet.

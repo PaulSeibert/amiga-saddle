@@ -34,7 +34,7 @@
 struct IntuitionBase *IntuitionBase;
 struct GfxBase *GfxBase;
 
-static const char version[] __attribute__((used)) =
+const char saddle_version[] =                       /* not static: no compiler may drop it */
     "$VER: Saddle 1.0 (30.11.2026) (c) 2026 Desert Palms Software. Freeware.";
 
 static BPTR out;

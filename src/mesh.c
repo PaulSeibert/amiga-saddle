@@ -4,9 +4,9 @@ static short isin(int a) { return sintab[a & 1023]; }
 static short icos(int a) { return sintab[(a + 256) & 1023]; }
 
 /* 32/16 -> 16 divide. On the 68000 a 32-bit divide (__divsi3) costs ~570 cycles, divs.w ~160. */
-static inline short div_q(long n, short d)
+static short div_q(long n, short d)
 {
-#ifdef __mc68000__
+#if defined(__GNUC__) && defined(__mc68000__)   /* vbcc / SAS/C: the plain divide below (this is only the C reference path) */
     __asm__("divs %2,%0" : "=d"(n) : "0"(n), "dmi"(d));
     return (short)n;
 #else

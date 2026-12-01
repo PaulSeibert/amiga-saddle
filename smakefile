@@ -1,0 +1,35 @@
+; Saddle - smakefile for SAS/C 6.x (SMake), 68000, Kickstart 1.3+.  Run on the Amiga:  smake
+; Also see: Makefile (vbcc), build.sh (bebbo GCC in Docker).
+;
+; The two assembly files are Motorola syntax, assembled with vasm (vasmm68k_mot -Fhunk), which SLink links like any
+; SAS/C object; if you only have SAS's own assembler, `asm` should take them as they are (not tried).
+; Needs NDK 2.0+ headers (SAS/C 6.5x ships them). C names get a leading underscore in both SAS/C and the .s files.
+CFLAGS = CPU=68000 DATA=NEAR OPT NOSTKCHK NOICONS NOVERSION DEFINE=USE_ASM_PROJECT IDIR=src
+OBJS   = build/main.o build/mesh.o build/fast.o build/sintab.o build/project.o build/blitline.o
+
+build/saddle: build $(OBJS)
+	sc LINK $(OBJS) TO build/saddle NOICONS
+
+build:
+	makedir build
+
+build/main.o: src/main.c src/mesh.h src/fast.h
+	sc $(CFLAGS) src/main.c OBJNAME=build/main.o
+
+build/mesh.o: src/mesh.c src/mesh.h
+	sc $(CFLAGS) src/mesh.c OBJNAME=build/mesh.o
+
+build/fast.o: src/fast.c src/fast.h src/mesh.h
+	sc $(CFLAGS) src/fast.c OBJNAME=build/fast.o
+
+build/sintab.o: src/sintab.c
+	sc $(CFLAGS) src/sintab.c OBJNAME=build/sintab.o
+
+build/project.o: src/project.s
+	vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/project.o src/project.s
+
+build/blitline.o: src/blitline.s
+	vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/blitline.o src/blitline.s
+
+clean:
+	delete quiet build/#?.o build/saddle
