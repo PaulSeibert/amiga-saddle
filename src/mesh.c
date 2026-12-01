@@ -18,7 +18,7 @@ static inline short div_q(long n, short d)
  * middles of the left/right edges, dips at the middles of the top/bottom edges, zero on the diagonals. */
 int mesh_surface = 0;
 const char *const surface_name[NSURF] = {
-    "HYPERBOLIC PARABOLOID", "CROSSED DOUBLE SADDLE", "PEAK AND RIPPLE       ", "INVERTED RIMMED BOWL "
+    "HYPERBOLIC PARABOLOID", "CROSSED DOUBLE SADDLE", "PEAK AND RIPPLE       ", "INVERTED RIMMED BOWL ", "DRAPED OVER AN X      "
 };
 
 static long isqrt_l(long v);   /* defined below */
@@ -36,6 +36,11 @@ long surface_z(long x8, long y8, int kmil)
     }
     case 3:                                         /* the rimmed bowl upside down: central dome, corners drooping */
         return ((long)icos((int)(x8 * 512 / 800)) + icos((int)(y8 * 512 / 800))) * amp / 2048;
+    case 4: {                                       /* tablecloth over an X: flat on the diagonals, sagging between the arms */
+        long t = (x8 * x8 - y8 * y8) * 1024 / 640000L;      /* Q10, 0 on the diagonals, +-1 at the edge middles */
+        long t2 = t * t / 1024;
+        return amp * (1024 - 2 * t2) / 1024;
+    }
     default:
         return ((x8 * x8 - y8 * y8) * kmil) / 8000L;
     }

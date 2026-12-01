@@ -304,7 +304,7 @@ static struct RastPort orp;
 static PLANEPTR plane;
 static Mesh mesh;
 static int iw, ih, bpr, bl, bt, scrh;
-static int surf = 3, grid = GRID_N, tilt = TILT_DEFAULT, camd = D_DEFAULT, kmil = K_MIL, bright = 1;
+static int surf = 4, grid = GRID_N, tilt = TILT_DEFAULT, camd = D_DEFAULT, kmil = K_MIL, bright = 1;
 static char titlebuf[80];
 
 static void close_display(void)
@@ -391,7 +391,7 @@ static void draw_frame(int yaw)
 static int run(void)
 {
     int running = 1, paused = 0, frames = 0, pal = is_pal();
-    long angle = 0;                                    /* Q8, 1024 units per turn */
+    long angle = (long)YAW_START << 8;                                    /* Q8, 1024 units per turn */
     ULONG last = now_ticks(), mark = last;
     int step = pal ? STEP_PAL : STEP_NTSC;
 

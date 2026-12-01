@@ -10,6 +10,7 @@
 #define MAXGRID       40
 #define TILT_DEFAULT  85     /* pitch, 1024 units per circle (85 = about 30 degrees; frame analysis says 57..85) */ /* verify */
 #define D_DEFAULT     350    /* camera distance in world units */                              /* verify */
+#define YAW_START     0      /* opening yaw, 1024 units per turn (the demo spins, so this only picks the first view) */ /* verify */
 #define SIZE_PCT      60     /* mesh fills about this % of the drawing height */                /* verify */
 #define TURN_SECONDS_X100 1550 /* one full 360 degree turn in 15.5 s: the saddle looks the same after 180 degrees,
                                   so the 7.75 s "visible turn" of the original is a half turn */ /* verify */
@@ -68,8 +69,8 @@ extern const short sintab[1024];             /* sin, scale 1024 (tools/mksin.py)
 long surface_z(long x8, long y8, int kmil);
 /* Which surface surface_z computes (set before mesh_setup). 0 = the saddle above (the default, what the tests use);
  * 1 = crossed double saddle sin(pi x) sin(pi y); 2 = central peak with a ring valley and rim (Capture5);
- * 3 = the rimmed bowl upside down, cos(pi x)+cos(pi y): central dome, drooping corners (Capture4 flipped). Amplitude = kmil*80 in Q3 for every surface. */
-#define NSURF 4
+ * 3 = the rimmed bowl upside down, cos(pi x)+cos(pi y): central dome, drooping corners (Capture4 flipped). 4 = a flat sheet draped over an X: 1 - 2*((x^2-y^2)/H^2)^2 (high along both diagonals, sagging at the edge middles). Amplitude = kmil*80 in Q3 for every surface. */
+#define NSURF 5
 extern int mesh_surface;
 extern const char *const surface_name[NSURF];
 
