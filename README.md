@@ -26,3 +26,17 @@ See `docs/SPEC.md` (the spec, the tunables marked "verify", and notes from the r
 `src/sintab.c` (the sine table) is committed, so no Python is needed; `make sintab` regenerates it.
 Status: the C is checked as C89 (no mixed declarations, GCC inline asm only under `__GNUC__`) and the Makefile was dry-run, but
 vbcc and SAS/C themselves are not installed on the build machine, so neither makefile has been run against its real compiler yet.
+
+## Credits
+
+Saddle was written by Paul Seibert, (c) 2026 Desert Palms Software, and is freeware.
+It is the sibling of [Rubiksaver](https://github.com/PaulSeibert/amiga-rubik-screensaver), another 3D wireframe and polygon demonstration.
+
+### More from Desert Palms Software
+
+- [Oasis](https://github.com/PaulSeibert/amiga-oasis) - two-pane file manager (Aminet `util/dir/oasisfm`)
+- [SysMon](https://github.com/PaulSeibert/amiga-sysmon) - live system monitor (Aminet `util/moni/sysmon-dps`)
+- [Dowser](https://github.com/PaulSeibert/amiga-dowser) - disk inspector and rescue tool (Aminet `disk/salv/dowser`)
+- [Rubiksaver](https://github.com/PaulSeibert/amiga-rubik-screensaver) - self-scrambling cube screensaver (Aminet `util/blank/rubiksaver`)
+
+Everything above is freeware for the classic Amiga, Kickstart 1.3 and up.
